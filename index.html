@@ -34,48 +34,65 @@
   }
   button:hover { background: rgba(40, 44, 62, .92); }
 
+  /* The panel: a title strip, a search box, then a rail of tabs beside the open tab's page */
   #panel {
-    position: fixed; top: 60px; right: 14px; width: max-content; max-width: calc(100vw - 28px); padding: 14px 16px 12px;
+    position: fixed; top: 60px; right: 14px; width: 340px; max-width: calc(100vw - 28px);
+    display: flex; flex-direction: column; overflow: hidden;
     border-radius: 16px; background: rgba(18, 20, 30, var(--panel-a, .85)); border: 1px solid rgba(255, 255, 255, .08);
-    max-height: calc(100vh - 74px); overflow-y: auto;
+    max-height: calc(100vh - 74px);
   }
   #panel[hidden] { display: none; }
   /* Title strip: drag it to pull the panel loose and move it; the corner grip resizes a loose panel */
   #head {
-    position: sticky; top: -14px; z-index: 1; display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; margin: -14px -16px 10px; padding: 8px 10px 8px 16px; border-radius: 16px 16px 0 0;
+    flex: none; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 8px 10px 8px 16px;
     background: rgba(18, 20, 30, .96); cursor: grab; touch-action: none; user-select: none;
     color: #6f778d; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
   }
   #head:active { cursor: grabbing; }
   #head button { padding: 3px 10px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+  #find { flex: none; padding: 0 12px 10px; background: rgba(18, 20, 30, .96); }
+  #find input { width: 100%; padding: 6px 12px; }
+  #body { flex: 1; min-height: 0; display: flex; }
+  #rail {
+    flex: none; width: 72px; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 10px;
+    overflow-y: auto; border-right: 1px solid rgba(255, 255, 255, .06);
+  }
+  #rail button {
+    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px;
+    border-radius: 10px; border-color: transparent; background: transparent; color: #8a92a8; font-size: 11px;
+  }
+  #rail svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #rail button:hover { background: rgba(40, 44, 62, .7); color: #dfe3ee; }
+  #rail button[aria-selected=true] { background: rgba(142, 162, 255, .16); color: #c9d2ff; }
+  #pages { flex: 1; min-width: 0; overflow-y: auto; padding: 6px 16px 4px 14px; }
+  .page[hidden], .sub[hidden], .miss { display: none !important; }
+  /* While searching, every page shows, each under its tab's name, holding only what matches */
+  .page > h2 { display: none; }
+  #panel.searching #rail { display: none; }
+  #panel.searching .page > h2 {
+    display: block; margin: 4px 0 8px; font-size: 12px; color: #c9d2ff; font-weight: 600;
+  }
+  #nofind { color: #6f778d; padding: 6px 0 12px; }
   #panel.float {
     right: auto; max-width: none; max-height: none; resize: both;
-    min-width: 200px; min-height: 120px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+    min-width: 240px; min-height: 160px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
   }
-  #panel.peek #head { opacity: 0; }
   #panel.float.peek { box-shadow: none; }
-  #head { transition: opacity .2s; }
   /* While Hue or Color spread is in hand, everything but those two sliders clears out of the way */
-  #panel, #panel details > * { transition: opacity .2s, background-color .2s, border-color .2s, box-shadow .2s; }
-  #panel.peek { background-color: transparent; border-color: transparent; }
-  #panel.peek details > :not(.live) { opacity: 0; }
+  #panel, #panel * { transition: opacity .2s, background-color .2s, border-color .2s, box-shadow .2s; }
+  #panel.peek, #panel.peek #head, #panel.peek #find { background-color: transparent; border-color: transparent; }
+  #panel.peek :not(.live, .live *, :has(.live)) { opacity: 0; }
+  #panel.peek #rail { border-color: transparent; }
   #panel.peek .live { background-color: rgba(18, 20, 30, .85); box-shadow: 0 0 0 8px rgba(18, 20, 30, .85); border-radius: 4px; }
-  /* A column per group of sections; they wrap when the window is narrow. A column whose sections
-     are all closed is only as wide as its headings, so the panel shrinks around what is open. */
-  #rows { display: flex; flex-wrap: wrap; gap: 0 22px; align-items: flex-start; }
-  #rows > div { width: 215px; }
-  #rows > div:not(:has(details[open])) { width: auto; }
-  @media (max-width: 520px) {
-    #panel:has(details[open]) { width: calc(100vw - 28px); }
-    #rows > div:has(details[open]) { width: 100%; }
-  }
-  details { margin-bottom: 10px; min-width: 0; }
-  details:not([open]) summary { margin-bottom: 0; }
-  summary {
-    cursor: pointer; margin-bottom: 10px; color: #dfe3ee; font-weight: 600;
+  /* A section within a tab; its colored heading marks where one ends and the next begins */
+  .sub { margin-bottom: 14px; min-width: 0; }
+  .sub + .sub { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .06); }
+  .subhead {
+    margin-bottom: 9px; color: #8ea2ff; font-weight: 600;
     letter-spacing: .08em; text-transform: uppercase; font-size: 11px;
   }
+  .hint { margin: -3px 0 10px; color: #6f778d; font-size: 12px; }
   .row { margin-bottom: 10px; }
   .row label { display: flex; justify-content: space-between; margin-bottom: 3px; color: #aab1c5; }
   .row output { color: #6f778d; font-variant-numeric: tabular-nums; }
@@ -92,10 +109,13 @@
   .chips input:checked + span { background: #8ea2ff; border-color: #8ea2ff; color: #0b0d16; }
   .chips input:focus-visible + span { outline: 2px solid #8ea2ff; outline-offset: 2px; }
   .chips .tag { flex-basis: 100%; color: #aab1c5; }
+  .saved { display: flex; gap: 6px; margin-bottom: 6px; }
+  .saved > :first-child { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saved > :last-child { flex: none; padding: 7px 10px; color: #8a92a8; }
   #hear { margin: 2px 0 10px; color: #6f778d; min-height: 1.4em; }
   .pair { display: flex; gap: 6px; margin-bottom: 6px; }
   .pair > * { flex: 1; min-width: 0; }
-  .pair > #load { flex: none; }
+  .pair > #load, .pair > #psave { flex: none; }
   input[type=text] {
     font: inherit; color: inherit; padding: 7px 12px; border-radius: 999px;
     background: rgba(0, 0, 0, .3); border: 1px solid rgba(255, 255, 255, .08); outline: none;
@@ -159,22 +179,39 @@
 
 <div id="panel" class="ui">
   <div id="head"><span>Controls</span><button id="detach" title="Pull the panel loose to move and resize it">Detach</button></div>
-  <div id="rows"></div>
-  <details id="presets" open>
-    <summary>Presets</summary>
-    <div class="pair">
-      <button id="copyLink">Copy link</button>
-      <button id="copyCode">Copy code</button>
+  <div id="find"><input id="search" type="text" placeholder="Find a setting  ( / )" spellcheck="false" autocomplete="off" aria-label="Find a setting"></div>
+  <div id="body">
+    <div id="rail" role="tablist" aria-orientation="vertical"></div>
+    <div id="pages">
+      <div id="nofind" hidden>No setting matches.</div>
+      <div class="sub" id="presets" data-tab="Presets">
+        <div class="subhead">Saved looks</div>
+        <div class="pair">
+          <input id="pname" type="text" placeholder="Name this look" spellcheck="false" autocomplete="off">
+          <button id="psave">Save</button>
+        </div>
+        <div id="plist"></div>
+      </div>
+      <div class="sub" id="share" data-tab="Presets">
+        <div class="subhead">Share</div>
+        <div class="pair">
+          <button id="copyLink">Copy link</button>
+          <button id="copyCode">Copy code</button>
+        </div>
+        <div class="pair">
+          <input id="code" type="text" placeholder="Paste code or link" spellcheck="false" autocomplete="off">
+          <button id="load">Load</button>
+        </div>
+      </div>
+      <div class="sub" id="restart" data-tab="Presets">
+        <div class="subhead">Start over</div>
+        <div class="pair">
+          <button id="random" title="Randomize (R)">Randomize</button>
+          <button id="reset">Reset</button>
+        </div>
+      </div>
     </div>
-    <div class="pair">
-      <input id="code" type="text" placeholder="Paste code or link" spellcheck="false" autocomplete="off">
-      <button id="load">Load</button>
-    </div>
-    <div class="pair">
-      <button id="random" title="Randomize (R)">Randomize</button>
-      <button id="reset">Reset</button>
-    </div>
-  </details>
+  </div>
 </div>
 
 <div id="notes" hidden role="region" aria-label="Notes">
@@ -200,48 +237,76 @@
   let micOn = false;
   const uses = (...ms) => ms.includes(S.nmode) || (micOn && ms.includes(S.mmode));
   const NOTE_MODES = ['Off', 'Note visualizer', 'Wireframe', 'Thunder'];
+  // The panel's tabs, in rail order. Each group below is a section within one of them.
+  const TABS = [
+    ['Notes', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
+    ['Color', '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>'],
+    ['Keys', '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M13 5v14M18 5v14"/><path d="M7 5h2v8H7zM12 5h2v8h-2zM17 5h2v8h-2z" fill="currentColor"/>'],
+    ['Effects', '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'],
+    ['Backdrop', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.5" r="4.5"/><circle cx="12" cy="16.5" r="4.5"/><circle cx="7.5" cy="12" r="4.5"/><circle cx="16.5" cy="12" r="4.5"/>'],
+    ['Image', '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'],
+    ['Live', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'],
+    ['Presets', '<path d="M6 3h12v18l-6-4-6 4z"/>'],
+  ];
+  // Groups and controls can be moved freely: presets find a control by its key, not its place.
   const GROUPS = [
-    { title: 'Keyboard', controls: [
-      // What a played note sends up the screen: nothing (the keys alone light up), a bar, a
-      // wire that runs to the backdrop and colours it, or nothing from the key but a cloud of
-      // colour lit up somewhere behind. Each mode shows only the sliders it uses.
-      { key: 'nmode',     label: 'MIDI',            min: 0,    max: 3,   step: 1,    def: 1, choice: true, tag: true, names: NOTE_MODES },
-      { key: 'mmode',     label: 'Microphone',      min: 0,    max: 3,   step: 1,    def: 1, choice: true, tag: true, names: NOTE_MODES },
+    // What a played note sends up the screen: nothing (the keys alone light up), a bar, a
+    // wire that runs to the backdrop and colours it, or nothing from the key but a cloud of
+    // colour lit up somewhere behind. Each mode shows only the sections it uses.
+    { tab: 'Notes', title: 'Mode', controls: [
+      { key: 'nmode',     label: 'MIDI',            min: 0,    max: 3,   step: 1,    def: 1, choice: true, names: NOTE_MODES },
+      { key: 'mmode',     label: 'Microphone',      min: 0,    max: 3,   step: 1,    def: 1, choice: true, names: NOTE_MODES },
+    ] },
+    { tab: 'Notes', title: 'Bars', controls: [
       { key: 'speed',     label: 'Speed',           min: 0.05, max: 1.5, step: 0.01, def: 0.35, when: () => uses(1, 2) },
       { key: 'width',     label: 'Note width',      min: 0.2,  max: 1,   step: 0.01, def: 0.8,  when: () => uses(1, 2) },
       { key: 'round',     label: 'Roundness',       min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) },
       { key: 'wiggle',    label: 'Wiggle',          min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(1) },
-      // Past a line above the keyboard, bars fade out and drift off as smoke. Dissolve height
-      // puts that line a share of the way from the keyboard to the top of the screen.
+    ] },
+    // Past a line above the keyboard, bars fade out and drift off as smoke. Dissolve height
+    // puts that line a share of the way from the keyboard to the top of the screen.
+    { tab: 'Notes', title: 'Dissolve', controls: [
       { key: 'dissolve',  label: 'Dissolve',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Off', 'On'], when: () => uses(1) },
       { key: 'dheight',   label: 'Dissolve height', min: 0.05, max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) && S.dissolve === 1 },
       // How much smoke the bars give off, and how far it drifts, curls, and swells before it fades
       { key: 'samount',   label: 'Smoke amount',    min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) && S.dissolve === 1 },
       { key: 'sspread',   label: 'Smoke spread',    min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) && S.dissolve === 1 },
+    ] },
+    // In Wireframe mode Spread time is how long the colour keeps running after a wire lands,
+    // however short the note was. Small effects ride on the threads while they are drawn.
+    { tab: 'Notes', title: 'Wireframe', controls: [
+      { key: 'gspread',   label: 'Spread time',     min: 0.2,  max: 8,   step: 0.1,  def: 2.5, when: () => uses(2) },
+      { key: 'ghold',     label: 'Held notes',      min: 0,    max: 1,   step: 1,    def: 1, names: ['Stop spreading', 'Keep spreading'], when: () => uses(2) },
+      { key: 'gshimmer',  label: 'Shimmer',         min: 0,    max: 1,   step: 0.01, def: 0.3,  when: () => uses(2) },
+      { key: 'gelectric', label: 'Electric',        min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(2) },
+      { key: 'gsparks',   label: 'Sparks',          min: 0,    max: 1,   step: 0.01, def: 0.25, when: () => uses(2) },
+    ] },
+    { tab: 'Notes', title: 'Thunder clouds', controls: [
       { key: 'topacity',  label: 'Cloud opacity',   min: 0,    max: 1,   step: 0.01, def: 0.7,  when: () => uses(3) },
       { key: 'tbright',   label: 'Cloud brightness', min: 0,   max: 1,   step: 0.01, def: 0.6,  when: () => uses(3) },
       { key: 'tsize',     label: 'Cloud size',      min: 0.3,  max: 2,   step: 0.01, def: 1,    when: () => uses(3) },
       { key: 'tfade',     label: 'Cloud fade',      min: 0.5,  max: 10,  step: 0.1,  def: 3,    when: () => uses(3) },
-      { key: 'glow',      label: 'Glow',            min: 0,    max: 1,   step: 0.01, def: 0.6 },
+    ] },
+    { tab: 'Notes', title: 'Touch', controls: [
       { key: 'vsens',     label: 'Velocity sensitivity', min: 0, max: 1, step: 0.01, def: 0.5,  when: () => uses(1, 2, 3) },
+    ] },
+    { tab: 'Color', title: 'Color', controls: [
       { key: 'hue',       label: 'Hue',             min: 0,    max: 360, step: 1,    def: 215 },
       { key: 'spread',    label: 'Color spread',    min: 0,    max: 360, step: 1,    def: 110 },
       { key: 'cmode',     label: 'Color by',        min: 0,    max: 2,   step: 1,    def: 0, names: ['Pitch', 'Pitch class', 'Velocity'], when: () => uses(1, 2, 3) },
+      { key: 'glow',      label: 'Glow',            min: 0,    max: 1,   step: 0.01, def: 0.6 },
+    ] },
+    { tab: 'Keys', title: 'Keyboard', controls: [
       { key: 'keys',      label: 'Keyboard height', min: 0,    max: 0.3, step: 0.005, def: 0.16 },
     ] },
     // The strip along the top of the keys: plain felt, an LED band, or a bed of fire. Played keys
     // light the band above them and stoke the fire. Fire also turns the keys and notes to flame.
-    { title: 'Strip', controls: [
+    { tab: 'Keys', title: 'Strip', controls: [
       { key: 'stype',     label: 'Kind',            min: 0,    max: 2,   step: 1,    def: 0, choice: true, names: ['Felt', 'LED', 'Fire'] },
       { key: 'sbright',   label: 'Brightness',      min: 0,    max: 1,   step: 0.01, def: 0.6,  when: () => S.stype > 0 },
       { key: 'sheight',   label: 'Height',          min: 0,    max: 1,   step: 0.01, def: 0.4,  when: () => S.stype > 0 },
     ] },
-    // Pitches heard by the microphone play the visualizer like keys
-    { title: 'Microphone', controls: [
-      { key: 'mdetect',   label: 'Listen for',      min: 0,    max: 1,   step: 1,    def: 1, names: ['One note', 'Chords'] },
-      { key: 'msens',     label: 'Sensitivity',     min: 0,    max: 1,   step: 0.01, def: 0.5 },
-    ] },
-    { title: 'Particles', controls: [
+    { tab: 'Effects', title: 'Particles', controls: [
       { key: 'ptype',     label: 'Type',            min: 0,    max: 2,   step: 1,    def: 0, choice: true, names: ['Standard', 'Flame', 'Water'] },
       { key: 'particles', label: 'Amount',          min: 0,    max: 1,   step: 0.01, def: 0.4 },
       { key: 'pspeed',    label: 'Speed',           min: 0.2,  max: 3,   step: 0.01, def: 1 },
@@ -250,7 +315,22 @@
       { key: 'plife',     label: 'Lifetime',        min: 0.3,  max: 3,   step: 0.01, def: 1 },
       { key: 'shed',      label: 'Note shedding',   min: 0,    max: 1,   step: 0.01, def: 0.4, when: () => uses(1) },
     ] },
-    { title: 'Geometry', controls: [
+    { tab: 'Effects', title: 'Weather', controls: [
+      { key: 'weather',   label: 'Kind',            min: 0,    max: 2,   step: 1,    def: 0, names: ['Off', 'Rain', 'Snow'] },
+      { key: 'wamount',   label: 'Amount',          min: 0.05, max: 1,   step: 0.01, def: 0.5, when: () => S.weather > 0 },
+      { key: 'wwind',     label: 'Wind',            min: -1,   max: 1,   step: 0.01, def: 0,   when: () => S.weather > 0 },
+      { key: 'wspeed',    label: 'Fall speed',      min: 0.3,  max: 3,   step: 0.01, def: 1,   when: () => S.weather > 0 },
+    ] },
+    // The whole picture drawn in big square pixels with a few colours, like an old games console.
+    // The geometry can keep its fine lines and sit on top of the pixels. Randomize leaves Kind alone.
+    { tab: 'Effects', title: '8-bit', controls: [
+      { key: 'xmode',     label: 'Kind',            min: 0,    max: 1,   step: 1,    def: 0, choice: true, names: ['Off', 'On'], keep: true },
+      { key: 'xpix',      label: 'Pixel size',      min: 2,    max: 16,  step: 1,    def: 6, when: () => S.xmode === 1 },
+      { key: 'xcolors',   label: 'Color levels',    min: 2,    max: 8,   step: 1,    def: 4, when: () => S.xmode === 1 },
+      { key: 'xdither',   label: 'Dither',          min: 0,    max: 1,   step: 1,    def: 0, names: ['Off', 'On'], when: () => S.xmode === 1 },
+      { key: 'xgeo',      label: 'Geometry',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Sharp', 'Pixelated'], when: () => S.xmode === 1 },
+    ] },
+    { tab: 'Backdrop', title: 'Geometry', controls: [
       // New shapes go on the end: a preset stores the shape as its place in this list
       { key: 'gshape',    label: 'Shape',           min: 0,    max: 12,  step: 1,    def: 0, choice: true,
         names: ['Star weave', 'Lotus', 'Lattice', 'Flower of Life', "Metatron's Cube", 'Mystic Rose', 'Torus',
@@ -262,40 +342,23 @@
       { key: 'gopacity',  label: 'Opacity',         min: 0,    max: 1,   step: 0.01, def: 0.35 },
       { key: 'gsat',      label: 'Saturation',      min: 0,    max: 1,   step: 0.01, def: 0.8, when: () => uses(0, 1, 3) },
     ] },
-    // In Wireframe mode the figure is there in grey (unless Geometry appears is When played,
-    // which leaves only the colour the notes bring), and Draw speed and Fade time set
-    // how fast colour runs along its wires and how long it stays. Spread time is how long the
-    // colour keeps running after a wire lands, however short the note was.
-    { title: 'Reaction', controls: [
+    // How the backdrop answers what you play. With Geometry appears set to When played (or in
+    // Wireframe), Draw speed and Fade time set how fast lines draw in and how long they stay.
+    { tab: 'Backdrop', title: 'Reaction', controls: [
+      { key: 'greact',    label: 'Play response',   min: 0,    max: 1,   step: 0.01, def: 0.4 },
       { key: 'greveal',   label: 'Geometry appears', min: 0,   max: 1,   step: 1,    def: 0, names: ['Always', 'When played'] },
       { key: 'gdraw',     label: 'Draw speed',      min: 0.2,  max: 4,   step: 0.05, def: 1, when: () => S.greveal === 1 || uses(2) },
       { key: 'gfade',     label: 'Fade time',       min: 0.2,  max: 4,   step: 0.05, def: 1, when: () => S.greveal === 1 || uses(2) },
-      { key: 'gspread',   label: 'Spread time',     min: 0.2,  max: 8,   step: 0.1,  def: 2.5, when: () => uses(2) },
-      { key: 'ghold',     label: 'Held notes',      min: 0,    max: 1,   step: 1,    def: 1, names: ['Stop spreading', 'Keep spreading'], when: () => uses(2) },
-      // Small effects on the coloured threads, strongest while they are still being drawn
-      { key: 'gshimmer',  label: 'Shimmer',         min: 0,    max: 1,   step: 0.01, def: 0.3,  when: () => uses(2) },
-      { key: 'gelectric', label: 'Electric',        min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(2) },
-      { key: 'gsparks',   label: 'Sparks',          min: 0,    max: 1,   step: 0.01, def: 0.25, when: () => uses(2) },
-      { key: 'greact',    label: 'Play response',   min: 0,    max: 1,   step: 0.01, def: 0.4 },
     ] },
-    { title: 'Weather', controls: [
-      { key: 'weather',   label: 'Kind',            min: 0,    max: 2,   step: 1,    def: 0, names: ['Off', 'Rain', 'Snow'] },
-      { key: 'wamount',   label: 'Amount',          min: 0.05, max: 1,   step: 0.01, def: 0.5, when: () => S.weather > 0 },
-      { key: 'wwind',     label: 'Wind',            min: -1,   max: 1,   step: 0.01, def: 0,   when: () => S.weather > 0 },
-      { key: 'wspeed',    label: 'Fall speed',      min: 0.3,  max: 3,   step: 0.01, def: 1,   when: () => S.weather > 0 },
+    { tab: 'Image', title: 'Image', controls: [
+      { key: 'iopacity',  label: 'Opacity',         min: 0,    max: 1,   step: 0.01, def: 0.5 },
+      { key: 'iblur',     label: 'Blur',            min: 0,    max: 1,   step: 0.01, def: 0 },
+      { key: 'idim',      label: 'Dim',             min: 0,    max: 1,   step: 0.01, def: 0 },
     ] },
-    // The whole picture drawn in big square pixels with a few colours, like an old games console.
-    // The geometry can keep its fine lines and sit on top of the pixels. Randomize leaves Kind alone.
-    { title: '8-bit', controls: [
-      { key: 'xmode',     label: 'Kind',            min: 0,    max: 1,   step: 1,    def: 0, choice: true, names: ['Off', 'On'], keep: true },
-      { key: 'xpix',      label: 'Pixel size',      min: 2,    max: 16,  step: 1,    def: 6, when: () => S.xmode === 1 },
-      { key: 'xcolors',   label: 'Color levels',    min: 2,    max: 8,   step: 1,    def: 4, when: () => S.xmode === 1 },
-      { key: 'xdither',   label: 'Dither',          min: 0,    max: 1,   step: 1,    def: 0, names: ['Off', 'On'], when: () => S.xmode === 1 },
-      { key: 'xgeo',      label: 'Geometry',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Sharp', 'Pixelated'], when: () => S.xmode === 1 },
-    ] },
-    // The settings below belong to this screen, so presets and Randomize leave them alone.
-    { title: 'Windows', controls: [
-      { key: 'popacity',  label: 'Controls opacity', min: 0,   max: 1,   step: 0.01, def: 0.85, local: true },
+    // Pitches heard by the microphone play the visualizer like keys
+    { tab: 'Live', title: 'Microphone', controls: [
+      { key: 'mdetect',   label: 'Listen for',      min: 0,    max: 1,   step: 1,    def: 1, names: ['One note', 'Chords'] },
+      { key: 'msens',     label: 'Sensitivity',     min: 0,    max: 1,   step: 0.01, def: 0.5 },
     ] },
     // What the notes window shows. These live in the window's own settings drawer.
     { title: 'Notes', home: ['notes'], controls: [
@@ -306,15 +369,14 @@
     ] },
     // A metronome. The notes window's bars take their tempo and meter from here. It has a copy
     // in the notes window's drawer, and the two move together.
-    { title: 'Click', home: ['panel', 'notes'], controls: [
+    { tab: 'Live', title: 'Click', home: ['panel', 'notes'], controls: [
       { key: 'ctempo',    label: 'Tempo (BPM)',     min: 40,   max: 220, step: 1,    def: 90, local: true },
       { key: 'cbeats',    label: 'Beats per bar',   min: 2,    max: 7,   step: 1,    def: 4,  local: true },
       { key: 'cvol',      label: 'Volume',          min: 0,    max: 1,   step: 0.01, def: 0.6, local: true },
     ] },
-    { title: 'Image', controls: [
-      { key: 'iopacity',  label: 'Opacity',         min: 0,    max: 1,   step: 0.01, def: 0.5 },
-      { key: 'iblur',     label: 'Blur',            min: 0,    max: 1,   step: 0.01, def: 0 },
-      { key: 'idim',      label: 'Dim',             min: 0,    max: 1,   step: 0.01, def: 0 },
+    // The settings below belong to this screen, so presets and Randomize leave them alone.
+    { tab: 'Live', title: 'Panel', controls: [
+      { key: 'popacity',  label: 'Controls opacity', min: 0,   max: 1,   step: 0.01, def: 0.85, local: true },
     ] },
   ];
   const CONTROLS = GROUPS.flatMap(g => g.controls);
@@ -324,21 +386,24 @@
   try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
-  const rows = document.getElementById('rows');
   // inputs[key]: { set, rows }. A control can have a row in the main panel and another in the
   // notes window's drawer; set() moves every copy.
-  const inputs = {}, sections = { Presets: document.getElementById('presets') }, drawerSections = {};
+  const inputs = {}, sections = {}, drawerSections = {};
   const drawer = document.getElementById('notesSettings');
   const changed = () => { save(); dropHash(); syncRows(); clickSettingsChanged(); notesSettingsChanged(); };
   let peekUntil = 0, peek = 0; // when the tall colour band should stand until, and how far up it is (0..1)
-  const makeRow = (c, copy) => {
+  // A control with named options shows them all as chips; a number gets a slider.
+  // The chips carry their label unless the section's own title already says it.
+  const makeRow = (c, copy, title) => {
       const row = document.createElement('div');
+      row.dataset.find = [c.label, ...(c.names || [])].join(' ').toLowerCase();
       let set; // takes any number, keeps the nearest value the control allows
-      if (c.choice) {
+      if (c.names) {
         row.className = 'chips';
         row.setAttribute('role', 'radiogroup');
         row.setAttribute('aria-label', c.label);
-        row.innerHTML = (c.tag ? `<div class="tag">${c.label}</div>` : '') + c.names.map((name, i) =>
+        const tag = c.label !== 'Kind' && c.label !== title;
+        row.innerHTML = (tag ? `<div class="tag">${c.label}</div>` : '') + c.names.map((name, i) =>
           `<label><input type="radio" name="${c.key}-${copy}" value="${i}"><span>${name}</span></label>`).join('');
         const radios = [...row.querySelectorAll('input')];
         set = v => {
@@ -367,28 +432,104 @@
       }
       return { row, set };
   };
+  // One page per tab, holding its sections in order
+  const panel = document.getElementById('panel'), rail = document.getElementById('rail');
+  const pagesBox = document.getElementById('pages'), noFind = document.getElementById('nofind');
+  const pages = {}, railBtns = {};
+  TABS.forEach(([name, icon], i) => {
+    const page = pages[name] = document.createElement('div');
+    page.className = 'page';
+    page.setAttribute('role', 'tabpanel');
+    page.innerHTML = `<h2>${name}</h2>`;
+    pagesBox.appendChild(page);
+    const btn = railBtns[name] = document.createElement('button');
+    btn.setAttribute('role', 'tab');
+    btn.title = `${name} (${i + 1})`;
+    btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${name}`;
+    btn.onclick = () => setTab(name);
+    rail.appendChild(btn);
+  });
+  const panelSubs = []; // every section in the panel, with the rows its controls made
   for (const g of GROUPS) for (const [copy, home] of (g.home || ['panel']).entries()) {
-    const section = document.createElement('details');
+    const section = document.createElement('div');
+    section.className = 'sub';
     (home === 'panel' ? sections : drawerSections)[g.title] = section;
-    section.open = true;
-    section.innerHTML = `<summary>${g.title}</summary>`;
+    section.innerHTML = `<div class="subhead">${g.title}</div>`;
+    section.ctrlRows = [];
     if (home === 'notes') drawer.appendChild(section);
+    else { pages[g.tab].appendChild(section); section.dataset.tab = g.tab; panelSubs.push(section); }
     for (const c of g.controls) {
-      const { row, set } = makeRow(c, copy);
+      const { row, set } = makeRow(c, copy, g.title);
       const inp = inputs[c.key] ||= { sets: [], rows: [], set: v => inp.sets.forEach(f => f(v)) };
       inp.sets.push(set); inp.rows.push(row);
       set(S[c.key]);
       section.appendChild(row);
+      section.ctrlRows.push(row);
     }
   }
-  // Short sections share a column
-  for (const titles of [['Keyboard'], ['Microphone', 'Particles', 'Weather', 'Windows'], ['Geometry', 'Strip', '8-bit', 'Click'], ['Reaction', 'Image', 'Presets']]) {
-    const col = document.createElement('div');
-    rows.appendChild(col);
-    col.append(...titles.map(t => sections[t]));
+  // The presets sections are written in the page; they join the last tab
+  for (const sub of pagesBox.querySelectorAll(':scope > .sub')) {
+    sub.ctrlRows = [];
+    pages[sub.dataset.tab].appendChild(sub);
+    panelSubs.push(sub);
   }
-  // Some sliders only apply in one mode; show them only then
-  function syncRows() { for (const c of CONTROLS) if (c.when) inputs[c.key].rows.forEach(r => r.hidden = !c.when()); }
+  // With both sources Off there is nothing more to set for the notes
+  const offHint = document.createElement('div');
+  offHint.className = 'hint';
+  offHint.textContent = 'Off: keys light up and glow. Color and Keys still apply.';
+  offHint.dataset.find = 'off';
+  sections.Mode.appendChild(offHint);
+
+  // Some sliders only apply in one mode; show them only then, and a section only while it has some
+  function syncRows() {
+    for (const c of CONTROLS) if (c.when) inputs[c.key].rows.forEach(r => r.hidden = !c.when());
+    for (const sub of panelSubs) sub.hidden = sub.ctrlRows.length > 0 && sub.ctrlRows.every(r => r.hidden);
+    offHint.hidden = uses(1, 2, 3);
+    if (searchBox?.value) runSearch();
+  }
+
+  // ---------- Tabs and search ----------
+  const TAB_STORE = 'rach-viz-tab';
+  let tab = 'Notes';
+  try { const t = localStorage.getItem(TAB_STORE); if (pages[t]) tab = t; } catch {}
+  function setTab(name) {
+    tab = name;
+    try { localStorage.setItem(TAB_STORE, name); } catch {}
+    for (const [n, btn] of Object.entries(railBtns)) btn.setAttribute('aria-selected', n === name);
+    if (!searchBox.value) for (const [n, page] of Object.entries(pages)) page.hidden = n !== name;
+    pagesBox.scrollTop = 0;
+  }
+  // Typing shows every setting whose name, options, or section match, across all tabs
+  const searchBox = document.getElementById('search');
+  function runSearch() {
+    const q = searchBox.value.trim().toLowerCase();
+    panel.classList.toggle('searching', !!q);
+    let any = false;
+    for (const page of Object.values(pages)) {
+      let pageAny = false;
+      for (const sub of page.querySelectorAll('.sub')) {
+        const title = (sub.querySelector('.subhead').textContent + ' ' + sub.dataset.tab).toLowerCase();
+        const whole = !!q && title.includes(q);
+        let subAny = false;
+        for (const row of sub.children) {
+          if (row.classList.contains('subhead')) continue;
+          const hit = !q || whole || (row.dataset.find ?? row.textContent.toLowerCase()).includes(q);
+          row.classList.toggle('miss', !hit);
+          if (hit && !row.hidden) subAny = true;
+        }
+        sub.classList.toggle('miss', !!q && !subAny);
+        if (subAny && !sub.hidden) pageAny = true;
+      }
+      page.hidden = q ? !pageAny : page !== pages[tab];
+      if (q && pageAny) any = true;
+    }
+    noFind.hidden = !q || any;
+  }
+  searchBox.addEventListener('input', runSearch);
+  searchBox.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { searchBox.value = ''; runSearch(); setTab(tab); searchBox.blur(); }
+  });
+  setTab(tab);
   syncRows();
   document.getElementById('reset').onclick = () => {
     for (const c of CONTROLS) inputs[c.key].set(c.def);
@@ -524,6 +665,42 @@
     else flashLabel(loadBtn, 'Invalid');
   };
   codeBox.addEventListener('keydown', e => { if (e.key === 'Enter') loadBtn.click(); });
+  // Saved looks: a name and a preset code each, kept in this browser
+  const SAVED_STORE = 'rach-viz-saved';
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(SAVED_STORE)) || []; } catch {}
+  const nameBox = document.getElementById('pname'), saveBtn = document.getElementById('psave');
+  const plist = document.getElementById('plist');
+  function showSaved() {
+    try { localStorage.setItem(SAVED_STORE, JSON.stringify(saved)); } catch {}
+    plist.innerHTML = '';
+    if (!saved.length) {
+      plist.innerHTML = '<div class="hint">Looks you save show up here. Click one to load it.</div>';
+      return;
+    }
+    saved.forEach((p, i) => {
+      const item = document.createElement('div');
+      item.className = 'saved';
+      item.innerHTML = '<button></button><button aria-label="Delete" title="Delete">✕</button>';
+      const [use, del] = item.children;
+      use.textContent = use.title = p.name;
+      use.onclick = () => { if (loadPreset(p.code)) { dropHash(); flashLabel(use, 'Loaded'); } };
+      del.onclick = () => { saved.splice(i, 1); showSaved(); };
+      plist.appendChild(item);
+    });
+  }
+  // A name already in the list is saved over
+  saveBtn.onclick = () => {
+    const name = nameBox.value.trim() || `Look ${saved.length + 1}`;
+    const at = saved.findIndex(p => p.name === name);
+    if (at >= 0) saved[at].code = presetCode(); else saved.push({ name, code: presetCode() });
+    nameBox.value = '';
+    showSaved();
+    flashLabel(saveBtn, 'Saved');
+  };
+  nameBox.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
+  showSaved();
+
   if (location.hash.length > 1) loadPreset(location.hash);
   addEventListener('hashchange', () => { if (location.hash.length > 1) loadPreset(location.hash); });
 
@@ -2397,7 +2574,6 @@
   requestAnimationFrame(frame);
 
   // ---------- UI chrome ----------
-  const panel = document.getElementById('panel');
   const togglePanel = () => { panel.hidden = !panel.hidden; };
 
   // A loose panel sits where it was dragged, at the size it was given, and remembers both
@@ -2476,6 +2652,10 @@
     if (e.key === 'f' || e.key === 'F') toggleFs();
     if (e.key === 'h' || e.key === 'H') togglePanel();
     if (e.key === 'r' || e.key === 'R') randomize();
+    // A number opens that tab; / jumps to the search box
+    const n = +e.key;
+    if (n >= 1 && n <= TABS.length) { panel.hidden = false; setTab(TABS[n - 1][0]); }
+    if (e.key === '/') { e.preventDefault(); panel.hidden = false; searchBox.focus(); searchBox.select(); }
   });
   canvas.addEventListener('dblclick', e => { if (noteAt(e.clientX, e.clientY) == null) toggleFs(); });
 
@@ -2485,7 +2665,7 @@
     document.body.classList.remove('idle');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!document.querySelector('.ui:hover, #notes:hover, #code:focus')) document.body.classList.add('idle');
+      if (!document.querySelector('.ui:hover, #notes:hover, #panel input[type=text]:focus')) document.body.classList.add('idle');
     }, 3000);
   };
   addEventListener('pointermove', wake);
