@@ -1,15 +1,38 @@
 # Rachmaninoff Visualizer
 
-A live piano visualizer for MIDI, microphone, touch, mouse and computer keyboard. Everything runs in one static HTML file with no build step.
+A live piano visualizer for MIDI, microphone, touch, mouse and computer keyboard. Open `index.html` with the `scores/` folder beside it. Everything runs in the browser with no build step.
 
 [Open the visualizer](https://rachmaninoff-visualizer.netlify.app/)
 
 ## Play
 
-- Choose **Play demo** for a looping eight-bar étude. It starts at the tempo in **Live → Click**. Play a note to take over, or choose **Stop demo**. The speaker controls the demo and the built-in piano.
+- **Play demo** loops Rachmaninoff’s complete *Prelude in G♭ major*, Op. 23 No. 10. At 50 BPM the 62 bars take 3 minutes 43 seconds. Play a note to take over, or choose **Stop demo**.
+- Open the arrow beside **Play demo** or press `7` for **Controls → Live**. Under **Demo**, choose the prelude or the opening four bars of Beethoven’s *Moonlight Sonata* (about 18 seconds at 54 BPM). Switching pieces during playback starts the new piece from the beginning. The browser remembers your choice.
+- **Score** uses each piece’s own tempo. To set a different speed, set **Click → Tempo** before playback and select **Use click**. The metronome can stay off. The sheet display follows the demo’s own meter and rhythm.
+- Move **Live → Demo → Resonance** while listening to mimic a sustain pedal. At 0% the sound fades as each key lifts. The default 40% lets notes overlap for about half a second. At 100% each note can ring for up to three extra seconds. Playing the same pitch again damps the previous note. Resonance affects only demo audio. The keys and sheet music follow the written rhythm.
+- **Controls → Live → Sound** starts on **Felt** for a softer attack. Choose **Piano** for the original sound. The choice applies to the demo and the on-screen and computer keyboards. The speaker controls their volume. Your browser remembers the instrument and resonance separately from visual presets.
 - Click, touch or slide across the piano. On narrow screens, tap the keyboard icon to enlarge two octaves. Tap again to restore all 88 keys. External notes and the demo bring back the full piano automatically.
 - For MIDI, open the app in Chrome or Edge over HTTPS or localhost, plug in your instrument and choose **Connect MIDI**. The app reconnects automatically when the browser reports permission. Your instrument provides the sound.
 - Use the microphone icon to start or stop pitch detection. Choose **Controls → Live** for sensitivity and chord detection.
+
+## Add a demo or instrument
+
+Each score in [scores/](scores/) adds one entry to `window.demoScores`. [The prelude](scores/rachmaninoff-op23-10.js) follows the [Gutheil edition at the Sibley Music Library](https://hdl.handle.net/1802/29939). [Moonlight](scores/moonlight.js) generates the repeated triplets from the [first movement, bars 1–4](https://github.com/craigsapp/beethoven-piano-sonatas/blob/master/kern/sonata14-1.krn). These are programmed performances with fixed tempos and hand-set dynamics.
+
+To add a piece, save a file such as `scores/example.js` and add `<script src="scores/example.js"></script>` after the other score scripts in `index.html`. The first score is the default. Append new pieces to preserve saved menu positions. Run `node --test` to check the registered scores for timing, pitch range and duplicate notes.
+
+```js
+window.demoScores.push({
+  title: 'Example', composer: 'Your name', bpm: 72, meter: 3,
+  bars: [
+    [[0, 36, 55, 48], [0, 12, 70, 60, 64], [12, 12, 62, 67], [24, 12, 56, 64]],
+  ],
+});
+```
+
+Each bar contains rows of `[start, duration, velocity, ...pitches]`. Time starts at zero in each bar. A quarter note lasts 12 ticks, an eighth 6 and a triplet eighth 4. The meter counts quarter notes per bar. Use MIDI velocity 1–127 and piano pitches 21–108 (middle C is 60). Put pitches together to play a chord, leave a gap for a rest or extend a duration across the bar line for a tie.
+
+In `index.html`, `bookDemo()` schedules audio and animation from the same notes. `soundNote()` synthesizes each pitch with two Web Audio oscillators. Add an entry to `instruments` to offer another sound. The harmonics and detuning shape the tone, and attack and decay control how it starts and fades. The demo and local keys share the instrument. External MIDI instruments still supply their own audio.
 
 ## Shortcuts
 
@@ -39,9 +62,9 @@ Use **Controls → Presets** to save, load and share your own looks. Older codes
 
 ## Settings
 
-- The tabs down the left side of the editor are Notes (what a played note sends up and that mode's settings), Color, Keys (radiant glow, keyboard height and strip), Effects (particles, weather, 8-bit), Backdrop (geometry and how it reacts), Image (a picture behind everything), Live (microphone, click track, panel opacity), and Presets. Number keys `1` to `8` jump to a tab. Type in the search box at the top, or press `/`, to find a setting by name across every tab. Settings that don't apply to the current mode stay hidden.
+- The tabs down the left side of the editor are Notes (what a played note sends up and that mode's settings), Color, Keys (radiant glow, keyboard height and strip), Effects (particles, weather, 8-bit), Backdrop (geometry and how it reacts), Image (a picture behind everything), Live (sound, microphone, click track, panel opacity), and Presets. Number keys `1` to `8` jump to a tab. Type in the search box at the top, or press `/`, to find a setting by name across every tab. Settings that don't apply to the current mode stay hidden.
 - Presets saves the current look under a name, kept in this browser, and loads it again with one click. Saving under a name already in the list replaces it. Copy link and Copy code still share a look with anyone.
-- Sheet music (or `N`) opens a see-through box over the visualizer that writes what you play on a grand staff. Drag it anywhere and resize it from its corner. The gear in its corner drops down its settings, and clicking it again hides them: Show picks Bars or Chord, Names shows or hides the names, Bars sets how many fit, and Opacity sets how see-through the box is. Below those is a copy of the Click settings. Bars writes each note in time from left to right, on an eighth-note grid at the click track's tempo and meter, with a line after each note for as long as it was held. Notes struck a moment apart count as one chord. Each chord is named above the staff it sits on, and other notes by their own names, with bass names between the staves. Once the page fills, the next note clears the staff and starts again at the left. Chord shows only what you hold now. Notes are spelled to fit the chord (E♭m7 gives G♭, not F♯). Controls opacity (Live) sets how see-through the controls box is. None of these settings, nor the Click ones, are part of a preset or Randomize.
+- Sheet music (or `N`) opens a see-through box over the visualizer that writes what you play on a grand staff. Drag it anywhere and resize it from its corner. The gear in its corner drops down its settings, and clicking it again hides them: Show picks Bars or Chord, Names shows or hides the names, Bars sets how many fit, and Opacity sets how see-through the box is. Below those is a copy of the Click settings. Bars writes each note in time from left to right, with a line after each note for as long as it was held. Live notes snap to eighth notes at the click track’s tempo and meter. Demo notes use their score positions. Notes struck a moment apart count as one chord. Each chord is named above the staff it sits on, and other notes by their own names, with bass names between the staves. Once the page fills, the next note clears the staff and starts again at the left. Chord shows only what you hold now. Notes are spelled to fit the chord (E♭m7 gives G♭, not F♯). Controls opacity (Live) sets how see-through the controls box is. None of these settings, nor the Click ones, are part of a preset or Randomize.
 - Start click (Click), or `M`, runs a metronome with the first beat of each bar pitched higher. Tempo, Beats per bar, and Volume set it. While it runs, the notes window's Bars start on its first click and the page turns with it, played or not. With it off, the first note you play starts the bars at the same tempo.
 - A sacred geometry backdrop turns behind the notes, colored from the same hue range as the keyboard. Pick one of fourteen shapes under Geometry in the controls and set its complexity, size, line weight, spin (either direction), opacity, and saturation.
 - The backdrop listens to what you play. Each layer swells and brightens with its register, the hue drifts with the key you are in, and lines stitched between your notes build a kaleidoscope figure that fades after you let go. Play response (Reaction) sets how much, and 0 turns it off.
