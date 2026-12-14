@@ -1107,7 +1107,13 @@
     else gctx.clearRect(0, 0, gw, gh);
     gctx.filter = `blur(${sigma / k}px)`;
     gctx.drawImage(barCanvas, 0, 0, W / k, H / k);
-    bctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
+    // Light up the background behind the crystal without filling its clear faces.
+    if (S.nstyle === 2) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
+      ctx.restore();
+    } else bctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
   }
 
   // ---------- 8-bit ----------
@@ -2851,82 +2857,137 @@
     ctx.restore();
   }
 
-  // Both designs travel with the struck end of the note. Start at the first
-  // visible repeat, so a key held for minutes costs no more than a short chord.
-  function drawHelix(x, top, w, bottom, ink, released) {
-    const cx = x + w / 2, step = Math.max(30, w * 2.4);
-    const front = new Path2D(), back = new Path2D(), bridges = new Path2D(), nodes = new Path2D();
-    const radius = Math.max(1, w * .13);
+  // Project two opposite strands winding around the note's axis. The ribs
+  // travel with the note, while the strands rotate through the foreground.
+  function drawHelix(x, top, w, bottom, ink, phase) {
+    const cx = x + w / 2, length = bottom - top;
+    const pitch = Math.max(86, w * 6.4), step = Math.min(pitch / 32, length / 6);
+    const taper = Math.min(length * .38, w * .87);
+    const front = new Path2D(), back = new Path2D(), ribs = new Path2D(), links = new Path2D();
+    const span = d => {
+      const envelope = Math.min(1, d / taper, (length - d) / taper);
+      return Math.sin(phase + TAU * d / pitch) * w * .4 * Math.sin(envelope * Math.PI / 2);
+    };
+    // Skip turns above the viewport, even on a key held for several minutes.
     const first = Math.max(0, Math.floor(-top / step) - 1);
-    for (let i = first; top + i * step < bottom; i++) {
-      const y = top + i * step, last = released && bottom - y < step * 1.42;
-      const rise = last ? bottom - y : step;
-      const dx = (i % 2 ? 1 : -1) * w * .41 * Math.min(1, rise / w);
-      for (const side of [-1, 1]) {
-        const p = side === 1 ? front : back;
-        p.moveTo(cx, y);
-        p.quadraticCurveTo(cx + side * 2 * dx, y + rise / 2, cx, y + rise);
+    let dx = span(first * step), lastNear = 0;
+    for (let i = first; i * step < length; i++) {
+      const d = i * step, end = Math.min(length, d + step), next = span(end);
+      const near = Math.cos(phase + TAU * (d + end) * .5 / pitch) >= 0 ? 1 : -1;
+      if (near !== lastNear) {
+        front.moveTo(cx + near * dx, top + d);
+        back.moveTo(cx - near * dx, top + d);
+        lastNear = near;
       }
-      // Follow the same quadratic profile as the two strands.
-      for (let j = 1; j < 6; j++) {
-        const t = j / 6, span = 4 * t * (1 - t) * dx;
-        bridges.moveTo(cx - span, y + rise * t);
-        bridges.lineTo(cx + span, y + rise * t);
+      front.lineTo(cx + near * next, top + end);
+      back.lineTo(cx - near * next, top + end);
+      if (i % 2 === 0) {
+        const tilt = Math.cos(phase + TAU * d / pitch) * Math.min(w * .1, d, length - d);
+        ribs.moveTo(cx - span(d + tilt), top + d + tilt);
+        ribs.lineTo(cx + span(d - tilt), top + d - tilt);
+        const r = Math.max(.65, w * .058);
+        links.moveTo(cx + dx * near + r, top + d);
+        links.arc(cx + dx * near, top + d, r, 0, TAU);
       }
-      nodes.moveTo(cx + radius, y);
-      nodes.arc(cx, y, radius, 0, TAU);
-      if (last) {
-        nodes.moveTo(cx + radius, bottom);
-        nodes.arc(cx, bottom, radius, 0, TAU);
-        break;
-      }
+      dx = next;
     }
-    bctx.beginPath(); bctx.rect(x, top, w, bottom - top); bctx.clip();
+    bctx.lineCap = bctx.lineJoin = 'round';
     const stroke = (path, width, color) => {
       bctx.lineWidth = width; bctx.strokeStyle = color; bctx.stroke(path);
     };
-    stroke(front, w * .36, ink(0, -8, .28));
+    stroke(front, w * .3, ink(-12, -8, .25));
     bctx.shadowBlur = 0;
-    stroke(bridges, 1, ink(8, 15, .42));
-    stroke(back, Math.max(1, w * .12), ink(24, -2, .85));
-    stroke(front, Math.max(1.5, w * .18), ink(-9, 0, .95));
-    stroke(front, Math.max(.7, w * .054), ink(0, 35, .8));
-    bctx.fillStyle = ink(0, 40); bctx.fill(nodes);
+    stroke(ribs, 1, ink(12, 12, .48));
+    stroke(back, Math.max(1, w * .12), ink(32, -4, .76));
+    stroke(front, Math.max(1.5, w * .18), ink(-16, 0, .91));
+    stroke(front, Math.max(.7, w * .06), ink(0, 38, .81));
+    bctx.fillStyle = ink(0, 44); bctx.fill(links);
   }
 
-  // A cut crystal with tapered ends and two planes of opposing facets.
-  // The moving reflection is light on the faces, not a change in silhouette.
-  function drawCrystal(x, top, w, bottom, ink, now) {
-    const right = x + w, cx = x + w / 2, bevel = Math.min(w * 1.4, (bottom - top) * .4);
-    const prism = new Path2D();
-    prism.moveTo(cx, top); prism.lineTo(right, top + bevel);
-    prism.lineTo(right, bottom - bevel); prism.lineTo(cx, bottom);
-    prism.lineTo(x, bottom - bevel); prism.lineTo(x, top + bevel); prism.closePath();
-    bctx.fillStyle = ink(12, -25, .94); bctx.fill(prism);
-    bctx.shadowBlur = 0;
-    bctx.clip(prism);
-    const step = Math.max(21, w * 1.74), seam = new Path2D();
-    const cool = ink(-32, 0, .8), warm = ink(29, 6, .54), shine = ink(0, 35);
-    const face = (color, x1, y1, x2, y2, x3, y3) => {
-      bctx.beginPath(); bctx.moveTo(x1, y1); bctx.lineTo(x2, y2); bctx.lineTo(x3, y3);
-      bctx.fillStyle = color; bctx.fill();
-    };
-    const phase = reducedMotion.matches ? 0 : now * .003;
-    // Each triangle shares an edge with its neighbour. Split it into three
-    // faces around a slightly different high point for each cut.
-    for (let i = Math.max(0, Math.floor(-top / step)) - 1; top + i * step < bottom; i++) {
-      const y = top + i * step, a = i % 2 ? right : x, b = i % 2 ? x : right;
-      const ridge = a + (b - a) * (.42 + .21 * Math.sin(i * 2.3 + x));
-      const mid = y + step * (1 + .3 * Math.cos(i * 1.7 + x));
-      face(i % 2 ? warm : cool, a, y, ridge, mid, a, y + step * 2);
-      bctx.globalAlpha = .25 + .22 * Math.sin(phase + i * 1.4 + x);
-      face(shine, a, y, b, y + step, ridge, mid);
-      bctx.globalAlpha = 1;
-      seam.moveTo(a, y); seam.lineTo(ridge, mid); seam.lineTo(a, y + step * 2);
+  // Project rotating pentagonal rings. The offset between neighbouring
+  // rings makes a spiral of triangular cuts, with a point at either end.
+  function drawCrystal(x, top, w, bottom, ink, phase) {
+    const cx = x + w / 2, length = bottom - top;
+    // Give even a staccato note a full ring between its two tips.
+    const step = Math.min(length / 2, Math.max(19, w * 1.25));
+    const first = Math.max(0, Math.floor(-top / step) - 1);
+    const glass = [ink(-48, 0), ink(0, -9), ink(43, 3)], white = ink(0, 44);
+    const seams = new Path2D(), ridges = new Path2D(), glints = new Path2D(), ribbon = new Path2D();
+    const outline = new Path2D(), right = [];
+    function ringAt(d) {
+      const twist = phase + d / step * .49;
+      const r = w * .5 * Math.min(1, d / step, (length - d) / step);
+      let extent = 0;
+      const points = Array.from({ length: 5 }, (_, j) => {
+        const angle = twist + j * TAU / 5, dx = Math.sin(angle), z = Math.cos(angle);
+        extent = Math.max(extent, Math.abs(dx));
+        return { x: cx + dx * r, y: top + d + z * r * .39, z, angle };
+      });
+      outline.lineTo(cx - r * extent, top + d);
+      right.push(cx + r * extent, top + d);
+      return points;
     }
-    bctx.strokeStyle = ink(0, 26, .58);
-    bctx.lineWidth = Math.max(.8, w * .039); bctx.stroke(seam);
-    bctx.strokeStyle = shine; bctx.lineWidth = Math.max(1.5, w * .11); bctx.stroke(prism);
+    // Alternate the tint on adjacent cuts. A small change of angle moves
+    // the reflection across a face, from a saturated edge to white.
+    function face(a, b, c, up, tint) {
+      if (a.z + b.z + c.z <= 0) return;
+      const shine = Math.max(0, Math.cos(a.angle + (up ? .97 : -.4))) ** 12;
+      bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.lineTo(c.x, c.y);
+      bctx.globalAlpha = .21 + .47 * shine + .08 * Math.max(0, a.z);
+      bctx.fillStyle = glass[tint]; bctx.fill();
+      if (shine > .08) {
+        bctx.globalAlpha = .68 * shine ** 3; bctx.fillStyle = white; bctx.fill();
+      }
+      seams.moveTo(a.x, a.y); seams.lineTo(b.x, b.y); seams.lineTo(c.x, c.y);
+    }
+    const shadow = bctx.shadowBlur;
+    bctx.shadowBlur = 0;
+    bctx.globalCompositeOperation = 'source-over';
+    let row = ringAt(first * step);
+    for (let i = first; i * step < length; i++) {
+      const d = Math.min(length, (i + 1) * step), next = ringAt(d);
+      for (let j = 0; j < 5; j++) {
+        const a = row[j], b = next[j];
+        face(a, b, next[(j + 4) % 5], false, j % 2 ? 1 : 0);
+        face(b, a, row[(j + 1) % 5], true, j % 2 ? 0 : 2);
+        // Two polished edges carry broad reflections around the prism.
+        if (a.z + b.z > .08) {
+          const edge = j === 0 || j === 2 ? ribbon : ridges;
+          edge.moveTo(a.x, a.y); edge.lineTo(b.x, b.y);
+        }
+        if (d < length && b.z > .95) {
+          const gleam = .5 + .5 * Math.cos(i * 1.03 + phase * .54);
+          const r = Math.min(w * .6, (length - d) * .62) * gleam * (b.z - .95) / .05;
+          glints.moveTo(b.x - r, b.y);
+          for (let k = 1; k <= 8; k++) {
+            const a = k * TAU / 8, size = k % 2 ? r * .17 : r;
+            glints.lineTo(b.x - Math.cos(a) * size, b.y - Math.sin(a) * size * 1.48);
+          }
+        }
+      }
+      row = next;
+    }
+    for (let i = right.length - 2; i >= 0; i -= 2) outline.lineTo(right[i], right[i + 1]);
+    outline.closePath();
+    bctx.globalAlpha = 1;
+    bctx.globalCompositeOperation = 'lighter';
+    bctx.lineJoin = 'round';
+    bctx.shadowBlur = shadow;
+    bctx.strokeStyle = ink(0, -6, .33);
+    bctx.lineWidth = Math.max(1.1, w * .17); bctx.stroke(outline);
+    bctx.shadowBlur = 0;
+    bctx.strokeStyle = ink(0, 24, .26);
+    bctx.lineWidth = Math.max(.55, w * .031); bctx.stroke(seams);
+    bctx.strokeStyle = ink(-12, 18, .77);
+    bctx.lineWidth = Math.max(.7, w * .061); bctx.stroke(outline);
+    bctx.lineCap = 'round';
+    bctx.strokeStyle = ink(-18, 0, .36);
+    bctx.lineWidth = w * .23; bctx.stroke(ribbon);
+    bctx.strokeStyle = ink(8, 27, .48);
+    bctx.lineWidth = Math.max(.65, w * .036); bctx.stroke(ridges);
+    bctx.strokeStyle = ink(0, 35, .86);
+    bctx.lineWidth = Math.max(.8, w * .066); bctx.stroke(ribbon);
+    bctx.fillStyle = white; bctx.fill(glints);
   }
 
   // ---------- Dissolve: bars past the line turn into wisps of smoke ----------
@@ -3718,8 +3779,10 @@
       };
       if (S.nstyle) {
         bctx.save();
-        if (S.nstyle === 1) drawHelix(x, head, w, yTop + h, ink, b.end != null);
-        else drawCrystal(x, head, w, yTop + h, ink, now);
+        const age = reducedMotion.matches ? 0 : (now - b.start) / 1000;
+        const phase = b.note * GOLDEN;
+        if (S.nstyle === 1) drawHelix(x, head, w, yTop + h, ink, phase + age * 3.2);
+        else drawCrystal(x, head, w, yTop + h, ink, phase + age * 1.8);
         bctx.restore();
         continue;
       }
@@ -3744,7 +3807,7 @@
     }
     bctx.restore();
 
-    // Bars cover the backdrop instead of adding to it, so nothing shows through them
+    // Composite the bars at their own opacity so the backdrop shows through glass.
     ctx.drawImage(barCanvas, 0, 0, W, H);
     if (smoke.length) drawSmoke(dt, now);
 
