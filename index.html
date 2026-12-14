@@ -504,8 +504,6 @@
     { tab: 'Notes', title: 'Wireframe', controls: [
       { key: 'gspread',   label: 'Spread time',     min: 0.2,  max: 8,   step: 0.1,  def: 2.5, when: () => uses(2) },
       { key: 'ghold',     label: 'Held notes',      min: 0,    max: 1,   step: 1,    def: 1, names: ['Stop spreading', 'Keep spreading'], when: () => uses(2) },
-      { key: 'gshimmer',  label: 'Shimmer',         min: 0,    max: 1,   step: 0.01, def: 0.3,  when: () => uses(2) },
-      { key: 'gelectric', label: 'Electric',        min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(2) },
       { key: 'gsparks',   label: 'Sparks',          min: 0,    max: 1,   step: 0.01, def: 0.25, when: () => uses(2) },
     ] },
     { tab: 'Notes', title: 'Thunder clouds', controls: [
@@ -562,8 +560,8 @@
       // Shape IDs are permanent in links and saved looks. Leave retired IDs unused.
       { key: 'gshape', label: 'Shape', def: 13, names: {
         0: 'Star weave', 1: 'Lotus', 2: 'Lattice', 3: 'Flower of Life', 4: "Metatron's Cube", 5: 'Mystic Rose',
-        6: 'Torus', 9: 'Circle of fifths', 10: 'Platonic solids', 13: 'Resonance',
-        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot', 17: 'Orrery', 18: 'Nautilus',
+        6: 'Torus', 9: 'Circle of fifths', 13: 'Resonance',
+        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot', 17: 'Orrery', 19: 'Binary',
       } },
       { key: 'gcomplex',  label: 'Complexity',      min: 1,    max: 10,  step: 1,    def: 5 },
       { key: 'gsize',     label: 'Size',            min: 0.3,  max: 2,   step: 0.01, def: 1 },
@@ -576,6 +574,8 @@
       { key: 'sky', label: 'Starlight', def: 1, names: ['Off', 'On'] },
       { key: 'nebula', label: 'Nebula', min: 0, max: 1, step: .01, def: 0 },
       { key: 'aurora', label: 'Northern lights', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'storm', label: 'Thunderstorm', keywords: 'lightning', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'meteors', label: 'Meteor shower', min: 0, max: 1, step: .01, def: 0 },
     ] },
     // Draw speed and Fade time apply to When played and Wireframe.
     { tab: 'Backdrop', title: 'Reaction', controls: [
@@ -640,7 +640,7 @@
   // A control with named options shows them as chips. A number gets a slider.
   const makeRow = (c, copy, title) => {
       const row = document.createElement('div');
-      row.dataset.find = [c.label, ...Object.values(c.names || {})].join(' ').toLowerCase();
+      row.dataset.find = [c.label, c.keywords, ...Object.values(c.names || {})].join(' ').toLowerCase();
       let set; // takes any number, keeps the nearest value the control allows
       if (c.names) {
         row.className = 'chips';
@@ -668,7 +668,7 @@
         // the range input clamps and snaps to its step
         set = v => { input.value = v; S[c.key] = +input.value; show(); };
         input.addEventListener('input', () => { inputs[c.key].set(+input.value); changed(); });
-        if (['hue', 'spread', 'rwidth', 'aurora', 'nebula'].includes(c.key)) {
+        if (['hue', 'spread', 'rwidth', 'aurora', 'nebula', 'storm', 'meteors'].includes(c.key)) {
           // Reveal the canvas behind the slider, even on a narrow phone.
           const previewSlider = until => {
             peekRow?.classList.remove('live');
@@ -915,7 +915,7 @@
     // Full presets from earlier versions used plain bars and, before Nocturne, a dark sky.
     if (found && params.has('nmode') && params.has('gshape')) {
       if (!params.has('sky')) inputs.sky.set(0);
-      for (const key of ['nstyle', 'radiant', 'rwidth', 'nebula', 'aurora']) {
+      for (const key of ['nstyle', 'radiant', 'rwidth', 'nebula', 'aurora', 'storm', 'meteors']) {
         if (!params.has(key)) inputs[key].set(defaults[key]);
       }
     }
@@ -990,11 +990,11 @@
     ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
     ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
     ['Aurora', { aurora: .78, radiant: 1, gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Northern lights'],
-    ['Ember', { gshape: 18, hue: 355, spread: 55, gopacity: .55, gspin: .25, gcomplex: 7, stype: 2, sheight: .22 }, 'Nautilus · Fire'],
+    ['Ember', { gshape: 19, hue: 190, spread: 208, gsat: .94, gopacity: .65, gspin: .31, gcomplex: 6, stype: 2, sheight: .18, nebula: .27 }, 'Binary · Fire'],
     ['Moonlight', { gshape: 17, hue: 187, spread: 72, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Orrery · Crystal'],
-    ['Tempest', { gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0 }, 'Thunder · Rain'],
-    ['Prism', { gshape: 10, hue: 300, spread: 245, gsize: .78, gcomplex: 10, gopacity: .78, nmode: 2, mmode: 2, sky: 0 }, 'Wireframe'],
-    ['Vesper', { gshape: 5, nebula: .55, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Reveal · Crystal'],
+    ['Tempest', { storm: .82, gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, topacity: .45, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0 }, 'Lightning · Rain'],
+    ['Prism', { gshape: 16, hue: 300, spread: 245, gcomplex: 6, gopacity: .38, nmode: 2, mmode: 2, sky: 0 }, 'Flux · Wireframe'],
+    ['Vesper', { gshape: 5, meteors: .84, nebula: .48, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Meteors · Reveal'],
     ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0 }, 'Classic'],
   ];
   const lookBtn = document.getElementById('looks'), library = document.getElementById('library');
@@ -1743,70 +1743,6 @@
     return { lines, circles: [[0, 0, 1], ...disc(pts, 0.035)] };
   }
 
-  // Platonic solids: wireframes turning in space, nested one inside the next. Being solid, they
-  // are projected afresh every frame instead of being drawn once.
-  const SOLIDS = (() => {
-    const spins = v => [v, [v[1], v[2], v[0]], [v[2], v[0], v[1]]];
-    // every rotation of the coordinates with every choice of signs
-    const all = seeds => {
-      const seen = new Map();
-      for (const seed of seeds) for (const v of spins(seed)) for (let m = 0; m < 8; m++) {
-        const p = v.map((x, k) => (m >> k & 1 ? -x : x) + 0);
-        seen.set(p.map(x => Math.round(x * 1e4)).join(), p);
-      }
-      return [...seen.values()];
-    };
-    return [
-      [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]],  // tetrahedron
-      all([[1, 1, 1]]),                                     // cube
-      all([[1, 0, 0]]),                                     // octahedron
-      all([[1, 1, 1], [0, 1 / PHI, PHI]]),                  // dodecahedron
-      all([[0, 1, PHI]]),                                   // icosahedron
-    ].map(raw => {
-      const len = Math.hypot(...raw[0]), verts = raw.map(p => p.map(x => x / len));
-      const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      let near = Infinity;
-      for (const a of verts) for (const b of verts) if (a !== b) near = Math.min(near, gap(a, b));
-      const edges = []; // the edges join each corner to its nearest neighbours
-      verts.forEach((a, i) => verts.forEach((b, j) => { if (j > i && gap(a, b) < near * 1.01) edges.push([i, j]); }));
-      return { verts, edges };
-    });
-  })();
-  // Outside to inside: one solid alone, then pairs that mirror each other, up to all five in Kepler's order
-  const NESTS = [[0], [1], [2], [3], [4], [1, 2], [3, 4], [4, 3, 1], [3, 4, 1, 2], [1, 0, 3, 4, 2]];
-  function solids(nest) {
-    const parts = nest.map(k => ({ ...SOLIDS[k], items: SOLIDS[k].edges.map(() => ({})), nodes: [] }));
-    return {
-      // One wire graph per solid; its corners move, so update refills nodes every frame
-      graphs: parts.map(sd => {
-        const adj = sd.verts.map(() => []);
-        for (const [a, b] of sd.edges) { adj[a].push(b); adj[b].push(a); }
-        return { nodes: sd.nodes, adj, rim: sd.verts.map((_, k) => k) };
-      }),
-      layers: nest.length, scale: 0.6, sym: 6, paths: [],
-      count: parts.reduce((n, s) => n + s.edges.length, 0),
-      layerOrbits: parts.map(s => s.items.map(it => [it])),
-      update(T) {
-        parts.forEach((sd, i) => {
-          const ay = T * 0.3 * (i % 2 ? -1 : 1) + i * 1.3, ax = 0.45 + 0.3 * Math.sin(T * 0.11 + i);
-          const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-          const pts = sd.verts.map(([x, y, z]) => {
-            const x1 = x * cy + z * sy, z1 = z * cy - x * sy, y1 = y * cx - z1 * sx, z2 = z1 * cx + y * sx;
-            const k = 3.2 / (3.2 - z2) * 0.76; // nearer corners loom larger
-            return [x1 * k, y1 * k];
-          });
-          pts.forEach((p, k) => sd.nodes[k] = p);
-          const path = this.paths[i] = new Path2D();
-          sd.edges.forEach(([a, b], j) => {
-            const [x0, y0] = pts[a], [x1, y1] = pts[b], it = sd.items[j];
-            path.moveTo(x0, y0); path.lineTo(x1, y1);
-            it.x = x0; it.y = y0; it.dx = x1 - x0; it.dy = y1 - y0;
-          });
-        });
-      },
-    };
-  }
-
   // A ribbon follows a (2, q) torus knot. Odd q closes it as one continuous
   // loop. The same strands carry the coloured threads in Wireframe.
   function fluxKnot(t) {
@@ -2133,60 +2069,131 @@
     };
   }
 
-  // Each chamber joins consecutive turns of the same logarithmic spiral.
-  // The bowed ribs meet the next turn exactly at both ends.
-  function nautilus(t) {
-    const bays = lerp(12, 30, t), turns = 3, lines = [];
-    const point = (a, v) => {
-      const r = 1.23 * Math.exp(-.172 * (a + TAU * v));
-      const angle = -a + .47 * Math.sin(v * Math.PI);
-      return [r * Math.cos(angle) - .25, r * Math.sin(angle) + .18];
-    };
-    const rib = a => Array.from({ length: 21 }, (_, k) => point(a, k / 20));
-    const step = TAU / bays;
-    const spine = Array.from({ length: bays * (turns + 1) * 5 + 1 }, (_, i) => point(i * step / 5, 0));
-    lines.push(...chain(spine));
-    for (let i = 0; i <= bays * turns; i++) lines.push(...chain(rib(i * step)));
+  // Planets weave around two suns on crossing figure-eight tracks. A small
+  // inclination change separates the paths above and below the crossing.
+  function binary(t) {
+    const count = lerp(3, 9, t);
+    const suns = [{ x: -.78, r: .39, tint: 0 }, { x: .78, r: .31, tint: 1 }];
+    const orbit = (a, tilt) => [
+      (1.51 + .12 * tilt) * Math.sin(a),
+      (.61 + .12 * tilt) * Math.sin(2 * a) + .14 * tilt * Math.sin(a),
+    ];
+    const lines = [], circles = [];
+    for (const sun of suns) {
+      for (const scale of [1, 1.16]) circles.push([sun.x, 0, sun.r * scale]);
+      for (let k = 0; k < 12; k++) {
+        const angle = k * TAU / 12;
+        const [x, y] = polar(angle, sun.r);
+        lines.push([sun.x + x, y, sun.x + 1.16 * x, 1.16 * y]);
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const tilt = 2 * i / (count - 1) - 1;
+      lines.push(...chain(Array.from({ length: 161 }, (_, k) => orbit(k * TAU / 160, tilt))));
+    }
     return {
-      layers: 1, scale: 1, sym: 5, count: 835, fine: true, lines,
+      layers: 1, scale: 1, aspect: 1.65, sym: 4, count: 840, fine: true, lines, circles,
+      rotation: time => -.32 + .19 * Math.sin(time * .53),
       paint(c, color, weight) {
-        c.globalCompositeOperation = 'source-over';
-        for (let i = 0; i < bays * turns; i++) {
-          const a = i * step, tint = .5 + .44 * Math.sin(a + 1.5);
-          const fill = c.createLinearGradient(...point(a, 0), ...point(a, 1));
-          for (const [v, p, light] of [[0,1,79],[.06,tint,42],[.28,.15,15],[.54,tint,38],[.8,.9,61],[1,.1,12]])
-            fill.addColorStop(v, color(p, light));
+        const ink = c.createLinearGradient(-1.45, 0, 1.45, 0);
+        for (let j = 0; j <= 8; j++) ink.addColorStop(j / 8, color(j / 8, 63));
+        c.strokeStyle = ink;
+        for (let i = 0; i < count * 12; i++) {
+          const tilt = 2 * noise(i, 84) - 1, start = noise(i, 23) * TAU;
           c.beginPath();
-          for (const p of rib(a)) c.lineTo(...p);
-          for (const p of rib(a + step).reverse()) c.lineTo(...p);
-          c.fillStyle = fill; c.fill();
-          for (let j = 0; j < 10; j++) {
-            c.beginPath();
-            for (const p of rib(a + j * step / 10)) c.lineTo(...p);
-            c.lineWidth = weight * (j ? .55 : 2.8);
-            c.strokeStyle = j ? color(tint, 92, .31) : '#080418';
-            c.stroke();
-          }
+          for (let k = 0; k < 130; k++) c.lineTo(...orbit(start + k * .024, tilt));
+          c.lineWidth = weight * (.35 + noise(i, 17));
+          c.globalAlpha = .18 + .25 * noise(i, 35); c.stroke();
+          c.lineWidth = weight * 6; c.globalAlpha = .022; c.stroke();
         }
-        c.globalCompositeOperation = 'lighter';
-        c.lineWidth = weight * .87; c.strokeStyle = color(.93, 90, .78); c.stroke(this.path);
-        for (let j = 0; j < 4; j++) {
-          c.beginPath();
-          for (let i = 0; i < spine.length; i++) c.lineTo(...point(i * step / 5, .012 * j));
-          c.strokeStyle = color(.9, 79, .6); c.stroke();
+        c.globalAlpha = 1;
+        for (let i = 0; i < 850; i++) {
+          const [x, y] = orbit(TAU * noise(i, 37), 2.6 * noise(i, 32) - 1.3);
+          const size = .002 + .006 * noise(i, 65) ** 4;
+          c.fillStyle = color(x < 0 ? .05 : .95, 80, noise(i, 54));
+          c.fillRect(x, y, size, size);
+        }
+        for (const { x, r, tint } of suns) {
+          c.save(); c.translate(x, 0); c.scale(r, r);
+          // Loops of plasma stand above a turbulent photosphere.
+          for (let i = 0; i < 220; i++) {
+            const a = i * GOLDEN, h = noise(i, x) ** 4;
+            c.beginPath(); c.moveTo(...polar(a, .98));
+            c.quadraticCurveTo(...polar(a + .16, 1.12 + .5 * h), ...polar(a + .25, .98));
+            c.lineWidth = weight / r * .74; c.strokeStyle = color(tint, 68, .08 + .2 * h); c.stroke();
+          }
+          c.drawImage(solarDisc(color, tint), -1, -1, 2, 2);
+          c.beginPath(); c.arc(0, 0, 1, 0, TAU);
+          c.strokeStyle = color(tint, 88); c.lineWidth = weight * 2 / r; c.stroke();
+          c.restore();
         }
       },
       animate(time, color, weight) {
-        for (let i = 0; i < bays * turns; i++) {
-          const a = i * step, pulse = (.5 + .5 * Math.sin(a * 2 - time * 2)) ** 6;
-          const r = .018 * Math.exp(-.14 * a) + weight * .6;
-          const [x, y] = point(a, .07);
+        for (const { x, r, tint } of suns) {
+          // Bass and treble energize their own corona.
+          const half = BANDS / 2;
+          const activity = Math.max(...live.lv.subarray(tint * half, (tint + 1) * half)) * S.greact;
+          const size = r * (2.3 + .55 * activity);
+          const glow = ctx.createRadialGradient(x, 0, 0, x, 0, size);
+          glow.addColorStop(0, color(tint, 60, .05));
+          glow.addColorStop(r / size, color(tint, 57, .54 + .36 * activity));
+          glow.addColorStop(1, color(tint, 45, 0));
+          ctx.fillStyle = glow; ctx.fillRect(x - size, -size, size * 2, size * 2);
+        }
+        for (let i = 0; i < count; i++) {
+          const tilt = 2 * i / (count - 1) - 1;
+          const a = i * GOLDEN + time * (1 - .29 * tilt);
+          const [x, y] = orbit(a, tilt), tint = .5 + x * .3;
+          const r = .031 + .048 * noise(i, 8) + .013 * Math.cos(a);
+          ctx.beginPath();
+          for (let k = 0; k <= 36; k++) ctx.lineTo(...orbit(a - k * .011, tilt));
+          const tail = ctx.createLinearGradient(x, y, ...orbit(a - .4, tilt));
+          tail.addColorStop(0, color(tint, 93)); tail.addColorStop(1, color(tint, 64, 0));
+          ctx.strokeStyle = tail; ctx.lineWidth = weight * 2; ctx.stroke();
+          // The lit limb faces the closer sun.
+          const light = Math.atan2(-y, (x < 0 ? -.78 : .78) - x);
+          const sphere = ctx.createRadialGradient(x + r * .63 * Math.cos(light), y + r * .63 * Math.sin(light), 0, x, y, r);
+          sphere.addColorStop(0, color(tint, 97)); sphere.addColorStop(.4, color(tint, 60));
+          sphere.addColorStop(.88, color(tint, 8)); sphere.addColorStop(1, color(tint, 45));
+          ctx.globalCompositeOperation = 'source-over';
           ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
-          ctx.fillStyle = color(.97, 94, .5 + pulse); ctx.fill();
-          ctx.lineWidth = 4 * r; ctx.strokeStyle = color(.65, 75, pulse * .38); ctx.stroke();
+          ctx.fillStyle = sphere; ctx.fill();
+          ctx.strokeStyle = color(tint, 86); ctx.lineWidth = weight; ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
         }
       },
     };
+  }
+
+  // Store light levels once. A 256-colour ramp retints the surface as the
+  // harmony changes, without regenerating its noise for every chord.
+  const solarMaps = [], discCanvas = document.createElement('canvas');
+  discCanvas.width = discCanvas.height = 320;
+  function solarDisc(color, tint) {
+    const n = discCanvas.width;
+    const c = discCanvas.getContext('2d', { willReadFrequently: true });
+    if (!solarMaps[tint]) {
+      const map = solarMaps[tint] = new Uint8Array(n * n);
+      for (let i = 0; i < map.length; i++) {
+        const x = (i % n + .5) * 2 / n - 1, y = (Math.floor(i / n) + .5) * 2 / n - 1;
+        const d = x * x + y * y;
+        if (d > 1) continue;
+        const z = Math.sqrt(1 - d), u = 4 * x + z + tint * 8, v = 4 * y + z;
+        const warp = cloudNoise(u, v);
+        const gas = Math.abs(cloudNoise(1.4 * u + warp, 1.4 * v - warp));
+        const limb = 1 - z;
+        map[i] = Math.max(1, Math.min(255, 45 + gas * 177 + warp * 60 + limb ** 3 * 148 + (tint ? -x : x) * 34));
+      }
+    }
+    for (let i = 1; i < 256; i++) {
+      c.fillStyle = color(tint, i * .37); c.fillRect(i, 0, 1, 1);
+    }
+    const palette = new Uint32Array(c.getImageData(0, 0, 256, 1).data.buffer);
+    const pixels = c.createImageData(n, n), data = new Uint32Array(pixels.data.buffer);
+    const map = solarMaps[tint];
+    for (let i = 0; i < data.length; i++) data[i] = palette[map[i]];
+    c.putImageData(pixels, 0, 0);
+    return discCanvas;
   }
 
   // A rosette of elliptical loops. The centre line of each petal is also the
@@ -2243,13 +2250,12 @@
     5: t => ({ layers: lerp(1, 5, t), scale: 0.62, lines: allPairs(ring(lerp(6, 22, t), 1)), circles: [[0, 0, 1]] }),
     6: t => ({ layers: lerp(1, 5, t), scale: 0.62, circles: disc(ring(lerp(8, 48, t), 0.5), 0.5) }),
     9: (t, i) => ({ layers: Math.max(1, i - 4), scale: 0.62, sym: 6, fifths: true, ...fifths(i) }),
-    10: (t, i) => solids(NESTS[i]),
     13: resonance,
     14: eclipse,
     15: cathedral,
     16: fluxKnot,
     17: orrery,
-    18: nautilus,
+    19: binary,
   };
   // Strokes that are copies of each other under the figure's symmetry sit at the same distance
   // from the centre and have the same size. Each such set is an orbit: one ring of matching strokes.
@@ -2371,7 +2377,7 @@
   // The backdrop has no existence of its own. Each note draws a few rings of the figure's own
   // strokes: its register picks the layer, bass outside to treble inside, and its pitch class
   // picks which rings of that layer. The strokes draw themselves in one after another around
-  // the figure, flash on the attack, shimmer while the key is down, then unravel and fade.
+  // the figure, flash on the attack, hold steady while the key is down, then unravel and fade.
   const lights = [], MAX_LIGHTS = 80; // bars still lighting the figure
   function drawLit(now, shape, cx, cy, tf) {
     const L = shape.layers, lw = S.gline;
@@ -2414,8 +2420,7 @@
         }
         ctx.restore(); // the path keeps its transform; stroke width stays in screen pixels
         const hue = hueOf(b.note, b.vel) + S.greact * live.hue;
-        const shimmer = b.end == null ? 0.85 + 0.15 * Math.sin(now * 0.006 + b.note * 2.1) : 1;
-        const alpha = strength * fade * (0.45 + 0.55 * b.vel) * Math.sqrt(wgt) * shimmer;
+        const alpha = strength * fade * (0.45 + 0.55 * b.vel) * Math.sqrt(wgt);
         ctx.strokeStyle = `hsla(${hue}, ${sat}%, 60%, ${alpha * 0.16})`;
         ctx.lineWidth = (5 + 4 * b.vel + 6 * hit) * lw; ctx.stroke();
         ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${68 + 24 * hit}%, ${alpha})`;
@@ -2623,12 +2628,7 @@
         ctx.save();
         ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s);
         ctx.beginPath();
-        // Effects are at full strength while the threads grow, and linger faintly once they stop.
-        //   Shimmer   bright pulses that travel along the threads
-        //   Electric  jagged arcs that jump along pieces of thread, redrawn many times a second
-        //   Sparks    particles thrown off the growing tips, and a few shed along the threads
-        const fx = fade * (growing ? 1 : 0.35), tick = now / 55 | 0;
-        const hi = S.gshimmer > 0 ? new Path2D() : null, zap = S.gelectric > 0 ? new Path2D() : null;
+        const fx = fade * (growing ? 1 : 0.35);
         const tips = growing && S.gsparks > 0, shed = S.gsparks > 0 ? Math.floor(S.gsparks * 60 * fx * dt + Math.random()) : 0;
         const at = (x, y) => [cx + x * cos - y * sin, cy + x * sin + y * cos]; // figure to screen
         let k = 0;
@@ -2638,17 +2638,9 @@
           const ex = A[0] + (B[0] - A[0]) * t, ey = A[1] + (B[1] - A[1]) * t;
           ctx.moveTo(A[0], A[1]); ctx.lineTo(ex, ey);
           k++;
-          const pulse = hi && Math.sin(sg[2] * 14 - now * 0.006 + b.note) > 0.6;
-          const arc = zap && noise(k, tick) < 0.04 + 0.2 * S.gelectric;
-          if (!pulse && !arc && !(tips && t < 1)) continue;
-          const [x0, y0] = at(A[0], A[1]), [x1, y1] = at(ex, ey);
-          if (pulse) { hi.moveTo(x0, y0); hi.lineTo(x1, y1); }
-          if (arc) {
-            const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-            const kick = Math.min(len * 0.6, 2 + 7 * S.gelectric) * (noise(k + 0.5, tick) * 2 - 1) / len;
-            zap.moveTo(x0, y0); zap.lineTo((x0 + x1) / 2 - (y1 - y0) * kick, (y0 + y1) / 2 + (x1 - x0) * kick); zap.lineTo(x1, y1);
-          }
-          if (tips && t < 1) for (let n = Math.floor(S.gsparks * 200 * dt + Math.random()); n > 0; n--)
+          if (!tips || t >= 1) continue;
+          const [x1, y1] = at(ex, ey);
+          for (let n = Math.floor(S.gsparks * 200 * dt + Math.random()); n > 0; n--)
             spawn(x1, y1, (Math.random() - 0.5) * 170, (Math.random() - 0.5) * 170, 0.3 + Math.random() * 0.7, 0.7 + Math.random() * 1.6, hue + (Math.random() - 0.5) * 30);
         }
         for (let n = shed; n > 0 && k; n--) {
@@ -2662,14 +2654,6 @@
         ctx.lineWidth = (5 + 4 * b.vel) * S.gline * glow; ctx.stroke();
         ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 8}%, ${alpha})`;
         ctx.lineWidth = (0.9 + b.vel) * S.gline; ctx.stroke();
-        if (hi) {
-          ctx.strokeStyle = `hsla(${hue}, 100%, 90%, ${fx * S.gshimmer * 0.8})`;
-          ctx.lineWidth = (1.3 + b.vel) * S.gline * 1.5; ctx.stroke(hi);
-        }
-        if (zap) {
-          ctx.strokeStyle = `hsla(${hue}, 70%, 92%, ${fx * (0.4 + 0.4 * S.gelectric)})`;
-          ctx.lineWidth = Math.max(1, 0.8 * S.gline); ctx.stroke(zap);
-        }
         if (hit > 0.02) {
           ctx.fillStyle = `hsla(${hue}, 100%, 80%, ${hit * 0.8})`;
           ctx.beginPath(); ctx.arc(tx, ty, (3 + 10 * b.vel) * hit * glow + 1, 0, TAU); ctx.fill();
@@ -2684,12 +2668,11 @@
           ctx.lineTo(u * u * kx + 2 * u * t * kx + t * t * tx, u * u * keyTop + 2 * u * t * my + t * t * ty);
         }
         const core = (0.6 + 2.6 * S.width) * girth(b.vel);
-        const shimmer = w.p >= 1 && b.end == null ? 0.85 + 0.15 * Math.sin(now * 0.006 + b.note * 2.1) : 1;
-        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, ${0.07 * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.07)`;
         ctx.lineWidth = core + 30 * S.glow; ctx.stroke();
-        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, ${0.2 * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.2)`;
         ctx.lineWidth = core + 9 * S.glow; ctx.stroke();
-        ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 12}%, ${Math.min(1, 0.5 + 0.5 * ve) * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 12}%, ${Math.min(1, 0.5 + 0.5 * ve)})`;
         ctx.lineWidth = core; ctx.stroke();
       }
     }
@@ -2852,7 +2835,7 @@
         continue;
       }
       ctx.strokeStyle = `hsla(${hue}, ${sat}%, 60%, ${alpha * 0.12})`;
-      const path = shape.paths ? shape.paths[i] : shape.path;
+      const path = shape.path;
       ctx.lineWidth = (4 + 3 * lv) * lw / s; ctx.stroke(path);
       ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${66 + 12 * lv}%, ${Math.min(1, alpha * 0.8)})`;
       ctx.lineWidth = lw / s; ctx.stroke(path);
@@ -3287,34 +3270,37 @@
     ctx.drawImage(sky, 0, 0);
   }
 
+  // The suns, nebula and storm clouds share a single grid of noise.
+  let terrain;
+  function valueNoise(x, y) {
+    terrain ||= Float32Array.from({ length: 256 * 256 }, (_, i) => noise(i, 29) - .5);
+    const grid = terrain, i = Math.floor(x), j = Math.floor(y);
+    const a = j & 255, b = (j + 1) & 255, l = (i & 255) * 256, r = ((i + 1) & 255) * 256;
+    x -= i; y -= j;
+    x *= x * (3 - 2 * x); y *= y * (3 - 2 * y);
+    return (grid[l + a] * (1 - x) + grid[r + a] * x) * (1 - y)
+      + (grid[l + b] * (1 - x) + grid[r + b] * x) * y;
+  }
+  function cloudNoise(x, y) {
+    let value = 0;
+    for (let i = 0, amp = 1; i < 7; i++, amp *= .54) {
+      value += amp * valueNoise(x, y);
+      const u = 1.71 * x - 1.17 * y;
+      y = 1.17 * x + 1.71 * y; x = u;
+    }
+    return value;
+  }
+
   // A warped noise field makes the fine filaments and dust lanes. Generate
   // the density map just once, then recolor it when the palette changes.
   function makeDust() {
     const w = 720, h = 420, field = document.createElement('canvas');
     field.width = w; field.height = h;
     const c = field.getContext('2d'), pixels = c.createImageData(w, h);
-    const grid = Float32Array.from({ length: 256 * 256 }, (_, i) => noise(i, 29) - .5);
-    function sample(x, y) {
-      const i = Math.floor(x), j = Math.floor(y);
-      const a = j & 255, b = (j + 1) & 255, l = (i & 255) * 256, r = ((i + 1) & 255) * 256;
-      x -= i; y -= j;
-      x *= x * (3 - 2 * x); y *= y * (3 - 2 * y);
-      return (grid[l + a] * (1 - x) + grid[r + a] * x) * (1 - y)
-        + (grid[l + b] * (1 - x) + grid[r + b] * x) * y;
-    }
-    function cloud(x, y) {
-      let value = 0;
-      for (let i = 0, amp = 1; i < 7; i++, amp *= .54) {
-        value += amp * sample(x, y);
-        const u = 1.71 * x - 1.17 * y;
-        y = 1.17 * x + 1.71 * y; x = u;
-      }
-      return value;
-    }
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const x = i / w, y = j / h;
-      const warp = cloud(x * 4, y * 3);
-      const gas = cloud(6 * x + warp, 4 * y - warp);
+      const warp = cloudNoise(x * 4, y * 3);
+      const gas = cloudNoise(6 * x + warp, 4 * y - warp);
       const lane = y - .84 + .69 * x + .24 * warp + .12 * gas;
       const edge = Math.abs(lane) + .1 * gas;
       const mist = .36 * Math.exp(-15 * lane * lane) + .68 * Math.exp(-90 * edge * edge);
@@ -3381,6 +3367,124 @@
         ctx.fillRect(0, 0, 1.05, 1);
         ctx.restore();
       }
+    }
+    ctx.restore();
+  }
+
+  // Midpoint displacement gives the main bolt and its branches the same
+  // angular detail at different scales. Keep each path fixed as it fades.
+  function lightning(x, end, top) {
+    const trunk = new Path2D(), branches = new Path2D();
+    function segment(path, ax, ay, bx, by, depth, fork) {
+      if (!depth) { path.lineTo(bx, by); return; }
+      const offset = (Math.random() - .5) * .55;
+      const mx = (ax + bx) / 2 + (by - ay) * offset, my = (ay + by) / 2 - (bx - ax) * offset;
+      segment(path, ax, ay, mx, my, depth - 1, fork);
+      if (fork && depth >= 3 && depth < 7 && Math.random() < .48) {
+        const reach = Math.hypot(bx - ax, by - ay) * (1 + Math.random());
+        branches.moveTo(mx, my);
+        segment(branches, mx, my, mx + (Math.random() < .5 ? -reach : reach), my + .85 * reach, depth, false);
+      }
+      segment(path, mx, my, bx, by, depth - 1, fork);
+    }
+    const bottom = top * (.67 + .24 * Math.random());
+    trunk.moveTo(x, top * .1);
+    segment(trunk, x, top * .1, end, bottom, 8, true);
+    return { trunk, branches, bottom };
+  }
+
+  // A cloud bank lit locally from within. Never flash the entire canvas.
+  let stormBank, bolt;
+  function drawStorm(top, now) {
+    if (!stormBank) {
+      stormBank = document.createElement('canvas');
+      const w = stormBank.width = 640, h = stormBank.height = 160;
+      const c = stormBank.getContext('2d'), pixels = c.createImageData(w, h);
+      for (let i = 0; i < w * h; i++) {
+        const x = i % w / w, y = i / (w * h);
+        const value = cloudNoise(x * 6, y * 2);
+        const density = cloudNoise(x * 9 + value, y * 4 + value);
+        const k = i * 4;
+        pixels.data[k] = 104; pixels.data[k + 1] = 139; pixels.data[k + 2] = 220;
+        pixels.data[k + 3] = (1 - y) ** 2 * (120 + density * 190 + value * 90);
+      }
+      c.putImageData(pixels, 0, 0);
+    }
+    const still = reducedMotion.matches;
+    const age = bolt ? now - bolt.start : Infinity;
+    const accent = lastNote != null && now - lastAt < 100 && lastVel[lastNote] > .62;
+    // Leave at least two seconds between strikes even in dense chords.
+    if (!bolt || bolt.w !== W || bolt.h !== top || (!still && (now > bolt.next || (age > 2000 && accent)))) {
+      const target = accent ? pitchPos(lastNote) : Math.random();
+      const end = W * (.08 + .84 * target);
+      const x = end + (W * .5 - end) * (.08 + Math.random() * .55);
+      bolt = { ...lightning(x, end, top), x, start: now, next: now + 3200 + 3300 * Math.random(), w: W, h: top };
+    }
+    const t = (now - bolt.start) / 1000;
+    const preview = peekKey === 'storm' && now < peekUntil;
+    const power = S.storm * (still ? .35 : preview ? .65 : Math.min(1, t * 8) * Math.exp(-1.7 * Math.max(0, t - .22)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = .66 * S.storm + .32 * power;
+    ctx.drawImage(stormBank, 0, 0, W, top * .54);
+    if (power > .012) {
+      const glow = ctx.createRadialGradient(bolt.x, top * .12, 0, bolt.x, top * .12, top * .45);
+      glow.addColorStop(0, '#b7daff'); glow.addColorStop(.24, '#849cff70'); glow.addColorStop(1, '#4141ff00');
+      ctx.globalAlpha = power * .78; ctx.fillStyle = glow; ctx.fillRect(0, 0, W, top);
+      ctx.lineJoin = 'round';
+      for (const [path, width, strength, color] of [
+        [bolt.trunk, 28, .09, '#546bff'], [bolt.trunk, 10, .28, '#809aff'],
+        [bolt.branches, 3, .22, '#6984ff'], [bolt.branches, .9, .75, '#bedaff'],
+        [bolt.trunk, 4, .48, '#87aaff'], [bolt.trunk, 1.65, 1, '#f5ffff'],
+      ]) {
+        const ink = ctx.createLinearGradient(0, top * .1, 0, bolt.bottom);
+        ink.addColorStop(0, color + '00'); ink.addColorStop(.1, color);
+        ink.addColorStop(.65, color); ink.addColorStop(1, color + '00');
+        ctx.lineWidth = width; ctx.globalAlpha = strength * power;
+        ctx.strokeStyle = ink; ctx.stroke(path);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Each meteor crosses a different patch of sky. The seed changes only
+  // between flights, when the trail has completely faded.
+  function drawMeteors(top, now) {
+    const time = reducedMotion.matches ? 0 : now / 1000;
+    const scale = Math.min(top, W * .72);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 18; i++) {
+      const cycle = time / (3.8 + noise(i, 51) * 4) + (i + .5) * PHI;
+      const seed = Math.floor(cycle) * 37 + i;
+      const p = (cycle % 1) * 3.6;
+      if (p > 1) continue;
+      const size = .45 + .65 * noise(seed, 42);
+      const x = W * (.04 + .94 * noise(seed, 19)) + (.55 - p) * scale * size;
+      const y = top * (.06 + .55 * noise(seed, 22)) + p * scale * .49 * size;
+      const len = scale * size * .32, hue = S.hue + noise(seed, 14) * S.spread;
+      const alpha = S.meteors * Math.sin(p * Math.PI) * size;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-.455);
+      const tail = ctx.createLinearGradient(0, 0, len, 0);
+      tail.addColorStop(0, '#fff');
+      tail.addColorStop(.14, `hsl(${hue},100%,77%)`);
+      tail.addColorStop(1, `hsla(${hue},96%,50%,0)`);
+      ctx.fillStyle = tail;
+      for (const w of [8, 3, 1]) {
+        ctx.globalAlpha = Math.min(1, alpha / w);
+        ctx.beginPath(); ctx.moveTo(0, -size * w); ctx.lineTo(len, 0); ctx.lineTo(0, size * w); ctx.fill();
+      }
+      const head = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 14);
+      head.addColorStop(0, '#fff'); head.addColorStop(.12, '#feffff');
+      head.addColorStop(.25, `hsla(${hue},100%,80%,.52)`); head.addColorStop(1, `hsla(${hue},100%,65%,0)`);
+      ctx.fillStyle = head; ctx.fillRect(-16, -16, 32, 32);
+      ctx.fillStyle = tail;
+      for (let j = 0; j < 18; j++) {
+        const u = noise(j, seed);
+        ctx.globalAlpha = alpha * (1 - u) * .8;
+        ctx.fillRect(len * u, (noise(seed, j) - .5) * 24 * u, size * 1.6, size);
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3489,6 +3593,9 @@
     if (S.sky) drawSky(keyTop);
     if (S.nebula) drawNebula(keyTop);
     if (S.aurora) drawAurora(keyTop, now);
+    if (S.meteors) drawMeteors(keyTop, now);
+    if (S.storm) drawStorm(keyTop, now);
+    else bolt = null;
     drawImage(keyTop);
 
     // Octave guide lines
