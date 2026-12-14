@@ -4,148 +4,248 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rachmaninoff Visualizer</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap">
+<meta name="theme-color" content="#070712">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23070712'/%3E%3Cpath d='M8 14v12m6-18v24m6-17v10m6-16v21m6-17v11' stroke='%23c2b0ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Noto+Music&display=swap">
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
+  :root {
+    color-scheme: dark;
+    --ink: #f6f5ff;
+    --muted: #b3b3cc;
+    --accent: #c2b0ff;
+    --line: rgb(215 214 255 / 14%);
+    --surface: rgb(18 18 35 / 94%);
+    --hover: rgb(201 193 255 / 12%);
+    --glass: 0 10px 42px #03021352, inset 0 1px #ffffff08;
+    --edge: clamp(16px, 2.3vw, 44px);
+    --header: 84px;
+    --gap: clamp(14px, 3dvh, 32px);
+    --keys: 16dvh;
+  }
+  [hidden], .miss { display: none !important; }
+  html { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: inherit; }
   html, body { margin: 0; height: 100%; background: #05060a; overflow: hidden; }
-  body { font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: #dfe3ee; }
-  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  body {
+    font: 500 .875rem/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: var(--ink); -webkit-font-smoothing: antialiased;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   body.idle { cursor: none; }
-
-  .ui { transition: opacity .4s; }
+  .ui { transition: opacity .35s; }
   body.idle .ui { opacity: 0; pointer-events: none; }
-
-  #bar {
-    position: fixed; top: 14px; right: 14px; display: flex; gap: 8px; align-items: center;
+  button, input[type=text] {
+    font: inherit; color: inherit; padding: 9px 12px; border-radius: 10px;
+    background: #aba9fe0d; border: 1px solid var(--line);
   }
-  #status {
-    display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
-    background: rgba(18, 20, 30, .85); border: 1px solid rgba(255, 255, 255, .08);
-    max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  #dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #666; }
-  #dot.on { background: #4ade80; box-shadow: 0 0 10px #4ade80; }
-  #dot.err { background: #f87171; }
-
   button {
-    font: inherit; color: inherit; cursor: pointer; padding: 7px 12px; border-radius: 999px;
-    background: rgba(18, 20, 30, .85); border: 1px solid rgba(255, 255, 255, .08);
+    display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+    cursor: pointer; white-space: nowrap; transition: background .18s, color .18s, border-color .18s;
   }
-  button:hover { background: rgba(40, 44, 62, .92); }
+  button:hover:not(:disabled) { background: var(--hover); color: white; }
+  button:is([aria-pressed=true], [aria-expanded=true]) { color: var(--accent); background: #b197ff25; }
+  button:disabled { opacity: .6; cursor: wait; }
+  button svg, #find svg {
+    flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  }
+  :focus-visible, .chips input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .icon { padding: 0; width: 40px; height: 40px; }
+  .divider { width: 1px; height: 22px; background: var(--line); margin-inline: 7px; flex: none; }
 
-  /* The panel: a title strip, a search box, then a rail of tabs beside the open tab's page */
-  #panel {
-    position: fixed; top: 60px; right: 14px; width: 340px; max-width: calc(100vw - 28px);
-    display: flex; flex-direction: column; overflow: hidden;
-    border-radius: 16px; background: rgba(18, 20, 30, var(--panel-a, .85)); border: 1px solid rgba(255, 255, 255, .08);
-    max-height: calc(100vh - 74px);
+  /* Leave the stage and its keys free of pointer targets. */
+  #bar, #brand, .tools, #dock, #sound { display: flex; align-items: center; }
+  #bar {
+    position: fixed; top: 0; width: 100%; min-height: var(--header); padding: 0 var(--edge);
+    justify-content: space-between; gap: 8px; pointer-events: none;
+    background: linear-gradient(#050511b3, transparent);
   }
-  #panel[hidden] { display: none; }
-  /* Title strip: drag it to pull the panel loose and move it; the corner grip resizes a loose panel */
+  #brand {
+    font: 500 clamp(1.4rem, 1.15rem + .6vw, 2rem)/1 Georgia, "Times New Roman", serif;
+    letter-spacing: -.035em; gap: 13px; text-shadow: 0 2px 12px #0009;
+  }
+  #brand svg { width: 38px; height: 38px; filter: drop-shadow(0 0 9px #b388ff52); }
+  .tools { gap: 5px; color: #eae9fc; }
+  body:not(.idle) .tools { pointer-events: auto; }
+  :where(.tools, #dock) button { background: transparent; border-color: transparent; }
+  .tools button { height: 40px; text-shadow: 0 1px 6px #09091a; }
+  .tools button:is([aria-pressed=true],[aria-expanded=true]) { background: #aa92ff2e; }
+  #status, #toggle {
+    border: 1px solid var(--line); background: rgb(26 26 47 / 78%); padding-inline: 15px;
+    border-radius: 12px; box-shadow: inset 0 1px #ffffff05;
+  }
+  #status:hover, #toggle:hover, #toggle[aria-expanded=true] { border-color: #c8bfff63; background: #28273e; }
+  #statusText { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 18vw; }
+  #dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #9b9baf; }
+  #dot.on { background: #70ecc6; box-shadow: 0 0 10px #70ecc690; }
+  #dot.err { background: #ffc07c; }
+  #micToggle[aria-pressed=true] { color: #70ecc6; }
+  #fs { margin-inline-end: -8px; }
+  #typing { margin-inline-start: 4px; }
+  #notice {
+    position: fixed; top: var(--header); left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: 90vw; padding: 10px 16px; pointer-events: none; z-index: 3;
+    background: var(--surface); border: 1px solid var(--line); box-shadow: var(--glass);
+    text-align: center; border-radius: 12px; transition: opacity .2s;
+  }
+  #notice:empty { opacity: 0; }
+
+  /* Performance controls and the preset picker */
+  #dock {
+    position: fixed; bottom: calc(var(--keys) + var(--gap)); left: var(--stage-center, 50%); transform: translateX(-50%);
+    padding: 9px 17px 9px 9px; gap: 5px; border-radius: 21px;
+    background: linear-gradient(110deg, #201e36e6, #141426e6);
+    border: 1px solid #d2c9ff40; box-shadow: var(--glass), 0 5px 24px #06021e66;
+    backdrop-filter: blur(18px); color: #e6e5fa;
+  }
+  #dock .divider { margin-inline: 9px; height: 25px; }
+  #demo {
+    background: linear-gradient(105deg, #d4c5ff, #bda1ff); color: #1a112f; border: 0;
+    border-radius: 13px; padding: 0 18px; height: 43px; font-weight: 650;
+    box-shadow: 0 1px 1px #ffffff45 inset, 0 2px 16px #a07fff26;
+  }
+  #demo:hover { filter: brightness(1.1); }
+  #demo svg { width: 17px; height: 17px; fill: currentColor; stroke: none; }
+  #looks { padding: 7px; font-weight: 600; gap: 11px; }
+  #looks svg { width: 16px; height: 16px; color: var(--muted); }
+  #looks[aria-expanded=true] svg { transform: rotate(180deg); }
+  .swatch {
+    width: 23px; height: 23px; flex: none; border-radius: 50%; box-shadow: 0 0 11px #b6a3ff26, inset 0 0 0 1px #ffffff38;
+    background: radial-gradient(at 25% 12%, #ffffffa3, transparent 40%), linear-gradient(135deg, var(--from), var(--mid) 50%, var(--to));
+  }
+  #sound { gap: 5px; }
+  #volume { width: 85px; }
+  #mute .cross, #mute.muted .waves { display: none; }
+  #mute.muted .cross { display: block; }
+  #library {
+    position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%);
+    width: min(436px, 95vw); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--glass);
+    border-radius: 18px; padding: 10px; max-height: calc(100dvh - var(--keys) - var(--gap) - 90px);
+    overflow-y: auto; overscroll-behavior: contain;
+  }
+  #library .subhead { margin: 6px 10px 9px; }
+  #library button { width: 100%; justify-content: start; gap: 12px; padding-inline: 10px; }
+  #builtins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  #builtins button { text-align: start; font-weight: 600; line-height: 1.35; }
+  #builtins small { display: block; font-size: .75rem; color: var(--muted); font-weight: 450; }
+  #builtins .swatch { width: 27px; height: 27px; }
+  #library button[aria-pressed=true] { background: #b097ff1c; border-color: #c1b0ff38; }
+  #library button[aria-pressed=true]::after { content: '✓'; margin-inline-start: auto; }
+  #library #manage { margin-top: 6px; padding-top: 12px; border-top-color: var(--line); border-radius: 0 0 10px 10px; justify-content: space-between; color: var(--muted); }
+
+  /* The editor can dock at the right or float anywhere on the stage. */
+  #panel {
+    position: fixed; top: var(--header); right: var(--edge); width: min(390px, calc(100% - 2 * var(--edge)));
+    display: flex; flex-direction: column; overflow: hidden;
+    border-radius: 18px; background: rgb(17 17 33 / var(--panel-a, .94)); border: 1px solid var(--line);
+    max-height: calc(100dvh - var(--header) - var(--keys) - 15px); box-shadow: var(--glass);
+    backdrop-filter: blur(calc(var(--panel-a, .94) * 18px)); font-size: .8125rem; container-type: inline-size;
+  }
+  #panel.float {
+    right: auto; max-height: none; resize: both; min-width: min(280px, 100vw); min-height: 160px;
+  }
   #head {
-    flex: none; display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; padding: 8px 10px 8px 16px;
-    background: rgba(18, 20, 30, .96); cursor: grab; touch-action: none; user-select: none;
-    color: #6f778d; font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 12px 8px 18px;
+    cursor: grab; touch-action: none; user-select: none; font-size: 1rem; font-weight: 620;
   }
   #head:active { cursor: grabbing; }
-  #head button { padding: 3px 10px; font-size: 11px; letter-spacing: 0; text-transform: none; }
-  #find { flex: none; padding: 0 12px 10px; background: rgba(18, 20, 30, .96); }
-  #find input { width: 100%; padding: 6px 12px; }
+  #head span { margin-inline-end: auto; }
+  #head button { padding: 6px 9px; font-size: .78rem; color: var(--muted); background: transparent; border-color: transparent; }
+  #head button:hover, #notesTools button:hover { background: var(--hover); color: white; }
+  #closePanel svg, #notesTools svg { width: 16px; height: 16px; }
+  #find { flex: none; padding: 0 15px 14px; position: relative; border-bottom: 1px solid var(--line); }
+  #find svg { position: absolute; top: 10px; left: 26px; width: 17px; height: 17px; color: var(--muted); }
+  #find input { width: 100%; padding: 8px 36px; }
+  #clear { position: absolute; right: 18px; top: 3px; padding: 4px; width: 30px; background: none; border: 0; }
+  #find kbd { position: absolute; right: 25px; top: 8px; color: var(--muted); padding-inline: 5px; border: 1px solid var(--line); border-radius: 4px; }
+  #find:has(:placeholder-shown) button, #find:not(:has(:placeholder-shown)) kbd { display: none; }
   #body { flex: 1; min-height: 0; display: flex; }
+  #rail, #pages, #notesSettings { overflow-y: auto; scrollbar-color: #aba4d355 transparent; scrollbar-width: thin; overscroll-behavior: contain; }
   #rail {
-    flex: none; width: 72px; display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 10px;
-    overflow-y: auto; border-right: 1px solid rgba(255, 255, 255, .06);
+    flex: none; width: 84px; display: flex; flex-direction: column; gap: 4px; padding: 10px 7px;
+    border-right: 1px solid var(--line); background: #08081942;
   }
   #rail button {
-    display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 7px;
-    border-radius: 10px; border-color: transparent; background: transparent; color: #8a92a8; font-size: 11px;
+    flex-direction: column; gap: 3px; flex: 1 0 44px; max-height: 58px; padding: 1px 2px;
+    border-color: transparent; background: transparent; color: var(--muted); font-size: .72rem;
   }
-  #rail svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  #rail button:hover { background: rgba(40, 44, 62, .7); color: #dfe3ee; }
-  #rail button[aria-selected=true] { background: rgba(142, 162, 255, .16); color: #c9d2ff; }
-  #pages { flex: 1; min-width: 0; overflow-y: auto; padding: 6px 16px 4px 14px; }
-  .page[hidden], .sub[hidden], .miss { display: none !important; }
-  /* While searching, every page shows, each under its tab's name, holding only what matches */
-  .page > h2 { display: none; }
-  #panel.searching #rail { display: none; }
-  #panel.searching .page > h2 {
-    display: block; margin: 4px 0 8px; font-size: 12px; color: #c9d2ff; font-weight: 600;
-  }
-  #nofind { color: #6f778d; padding: 6px 0 12px; }
-  #panel.float {
-    right: auto; max-width: none; max-height: none; resize: both;
-    min-width: 240px; min-height: 160px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
-  }
-  #panel.float.peek { box-shadow: none; }
-  /* While Hue or Color spread is in hand, everything but those two sliders clears out of the way */
-  #panel, #panel * { transition: opacity .2s, background-color .2s, border-color .2s, box-shadow .2s; }
-  #panel.peek, #panel.peek #head, #panel.peek #find { background-color: transparent; border-color: transparent; }
+  #rail button:hover { background: var(--hover); color: white; }
+  #rail button[aria-selected=true] { background: #b197ff26; color: #d2c2ff; }
+  #pages { flex: 1; min-width: 0; padding: 16px 18px 0; }
+  .page > h2, #panel.searching #rail { display: none; }
+  #panel.searching .page > h2 { display: block; margin: 4px 0 10px; font-size: .94rem; }
+  #nofind { color: var(--muted); padding: 6px 0 16px; }
+
+  /* Keep the active slider visible over the stage during live previews. */
+  #panel.peek { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; }
   #panel.peek :not(.live, .live *, :has(.live)) { opacity: 0; }
-  #panel.peek #rail { border-color: transparent; }
-  #panel.peek .live { background-color: rgba(18, 20, 30, .85); box-shadow: 0 0 0 8px rgba(18, 20, 30, .85); border-radius: 4px; }
-  /* A section within a tab; its colored heading marks where one ends and the next begins */
-  .sub { margin-bottom: 14px; min-width: 0; }
-  .sub + .sub { padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, .06); }
-  .subhead {
-    margin-bottom: 9px; color: #8ea2ff; font-weight: 600;
-    letter-spacing: .08em; text-transform: uppercase; font-size: 11px;
+  #panel.peek .live { background-color: var(--surface); box-shadow: 0 0 0 8px var(--surface); border-radius: 4px; }
+  body:has(#panel.peek) #dock { opacity: 0; pointer-events: none; }
+  .sub { padding-bottom: 15px; min-width: 0; }
+  .sub + .sub { padding-top: 15px; border-top: 1px solid var(--line); }
+  .subhead { margin-bottom: 10px; color: var(--accent); font-weight: 650; letter-spacing: .11em; text-transform: uppercase; font-size: .69rem; }
+  .hint, #hear { margin-top: 8px; color: var(--muted); font-size: .775rem; }
+  .row + .row, .chips + .chips, .chips + .row, .row + .chips, .pair + .row, #hear + .chips { margin-top: 10px; }
+  .row label { display: flex; justify-content: space-between; align-items: baseline; }
+  .row output { color: var(--accent); font-size: .75rem; font-variant-numeric: tabular-nums; }
+  input[type=range] {
+    width: 100%; height: 22px; margin: 0; display: block; cursor: pointer; accent-color: var(--accent);
+    --track: linear-gradient(to right, var(--accent) var(--value), #c7c1f53b var(--value));
   }
-  .hint { margin: -3px 0 10px; color: #6f778d; font-size: 12px; }
-  .row { margin-bottom: 10px; }
-  .row label { display: flex; justify-content: space-between; margin-bottom: 3px; color: #aab1c5; }
-  .row output { color: #6f778d; font-variant-numeric: tabular-nums; }
-  input[type=range] { width: 100%; margin: 0; accent-color: #8ea2ff; }
-  /* A choice with many named options: every option is a chip, so all of them can be read at once */
-  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 12px; }
-  .chips label { position: relative; cursor: pointer; }
+  @media (forced-colors: none) {
+    input[type=range] { appearance: none; background: var(--track) center / 100% 4px no-repeat; }
+    input[type=range]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); }
+    input[type=range]::-moz-range-thumb { border: 0; width: 13px; height: 13px; border-radius: 50%; background: var(--accent); }
+    input[type=range]:is(:hover, :active)::-webkit-slider-thumb { box-shadow: 0 0 0 5px #b597ff22; }
+    #hue-0 { --track: linear-gradient(90deg,#ff7171,#ffd76f,#79ef84,#74edff,#888aff,#ec8eff,#ff7171); }
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips label { position: relative; cursor: pointer; flex: 1 0 auto; }
   .chips input { position: absolute; opacity: 0; pointer-events: none; }
   .chips span {
-    display: block; padding: 4px 10px; border-radius: 999px; font-size: 12px; color: #aab1c5;
-    background: rgba(0, 0, 0, .3); border: 1px solid rgba(255, 255, 255, .08);
+    display: block; padding: 6px 9px; border-radius: 8px; font-size: .76rem; color: var(--muted);
+    background: #11102188; border: 1px solid var(--line); text-align: center;
   }
-  .chips label:hover span { background: rgba(40, 44, 62, .92); }
-  .chips input:checked + span { background: #8ea2ff; border-color: #8ea2ff; color: #0b0d16; }
-  .chips input:focus-visible + span { outline: 2px solid #8ea2ff; outline-offset: 2px; }
-  .chips .tag { flex-basis: 100%; color: #aab1c5; }
-  .saved { display: flex; gap: 6px; margin-bottom: 6px; }
-  .saved > :first-child { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .saved > :last-child { flex: none; padding: 7px 10px; color: #8a92a8; }
-  #hear { margin: 2px 0 10px; color: #6f778d; min-height: 1.4em; }
-  .pair { display: flex; gap: 6px; margin-bottom: 6px; }
+  .chips label:hover span { background: var(--hover); }
+  .chips input:checked + span { background: #c0a6ff24; border-color: #c0a6ff9c; color: #e0d5ff; }
+  .chips .tag { flex-basis: 100%; }
+  [data-tab=Notes] .chips:has([name^=nmode], [name^=mmode]) label { flex-basis: 46%; }
+  .saved, .pair { display: flex; gap: 6px; margin-bottom: 6px; }
+  .saved > :first-child { display: block; flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+  .saved > :last-child { color: var(--muted); }
   .pair > * { flex: 1; min-width: 0; }
   .pair > #load, .pair > #psave { flex: none; }
-  input[type=text] {
-    font: inherit; color: inherit; padding: 7px 12px; border-radius: 999px;
-    background: rgba(0, 0, 0, .3); border: 1px solid rgba(255, 255, 255, .08); outline: none;
+  #psave { background: var(--accent); color: #171329; }
+  input[type=text] { background: #04041059; font-weight: 400; }
+  input[type=text]::placeholder { color: #a2a1b8; }
+  @container (width < 355px) {
+    #rail { width: 70px; padding-inline: 3px; }
+    #pages { padding-inline: 12px; }
+    .pair > button, .chips span { padding-inline: 6px; }
   }
-  input[type=text]:focus { border-color: #8ea2ff; }
 
   /* Notes window: what is being played, on a grand staff. A see-through box with no title bar:
      drag it anywhere, resize it from its corner. It stays up while the rest of the UI hides. */
   #notes {
-    position: fixed; left: 14px; top: 60px; width: 380px; height: 260px; min-width: 160px; min-height: 110px;
+    position: fixed; left: var(--edge); top: var(--header); width: min(380px, 94vw); height: min(260px, 72dvh); min-width: 160px; min-height: 110px;
     display: flex; flex-direction: column; overflow: hidden; resize: both; border-radius: 12px; cursor: move;
     background: rgba(10, 12, 20, var(--notes-a, .6)); border: 1px solid transparent;
     user-select: none; touch-action: none; transition: border-color .3s;
   }
-  #notes[hidden] { display: none; }
-  #notes:hover { border-color: rgba(255, 255, 255, .14); }
+  #notes:hover { border-color: var(--line); }
   #notesTools {
     position: absolute; top: 4px; right: 4px; z-index: 2; display: flex; gap: 4px;
     opacity: 0; transition: opacity .2s;
   }
-  #notesTools button { padding: 1px 7px; font-size: 12px; background: rgba(18, 20, 30, .85); }
-  #notes:hover #notesTools, #notes.open #notesTools { opacity: 1; }
+  #notesTools button { width: 31px; height: 31px; padding: 0; background: var(--surface); }
+  #notes:is(:hover, :focus-within) #notesTools, #notes.open #notesTools { opacity: 1; }
   body.idle #notes:not(.open) #notesTools { opacity: 0; }
   /* The window's own settings, dropped down from the gear over the staff */
   #notesSettings {
-    position: absolute; top: 30px; right: 4px; z-index: 2; width: 230px; max-width: calc(100% - 8px);
-    max-height: calc(100% - 34px); overflow-y: auto; padding: 10px 12px 2px; border-radius: 10px; cursor: auto;
+    position: absolute; top: 38px; right: 4px; z-index: 2; width: 230px; max-width: calc(100% - 8px);
+    max-height: calc(100% - 42px); overflow-y: auto; padding: 10px 12px 2px; border-radius: 10px; cursor: auto;
     background: rgba(18, 20, 30, .95); border: 1px solid rgba(255, 255, 255, .08);
   }
-  #notesSettings[hidden] { display: none; }
   .nview {
     flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 12px 8px;
     container-type: size; transition: opacity .3s;
@@ -165,29 +265,156 @@
   .nview .staff { flex: 1; min-height: 0; }
   .nview svg { display: block; width: 100%; height: 100%; }
   .nview .glyph { font-family: "Noto Music", "Bravura", "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", serif; }
+
+  @media (width < 1000px) {
+    #dock:has(~ #panel:not([hidden], .float)) { visibility: hidden; }
+  }
+  @media (width < 900px) {
+    #notesBtn span { display: none; }
+    #notesBtn { padding: 0; width: 40px; }
+    #bar .tools { gap: 2px; }
+    #bar .divider { margin-inline: 2px; }
+    #status { padding-inline: 10px; }
+  }
+  @media (width < 720px) {
+    :root { --edge: 10px; --header: 64px; }
+    #brand { font-size: 0; gap: 0; }
+    #brand svg { width: 30px; }
+    #statusText { max-width: 24vw; }
+    #bar { font-size: .79rem; }
+    #dock { padding: 7px; border-radius: 18px; gap: 2px; font-size: .8rem; }
+    #dock .divider { margin-inline: 5px; }
+    #demo { padding-inline: 13px; height: 40px; }
+    #looks { gap: 7px; }
+    #volume { width: 60px; margin-inline-end: 6px; }
+    #panel { width: min(390px, calc(100% - 20px)); }
+    input[type=text] { font-size: 1rem; }
+    #find svg, #find kbd { top: 11px; }
+    #clear { top: 6px; }
+  }
+  @media (width < 510px) {
+    #bar .divider, #toggle span, #volume { display: none; }
+    #bar #toggle { width: 40px; padding: 0; }
+    #bar #status { font-size: .75rem; gap: 6px; padding-inline: 9px; }
+    #statusText { max-width: 23vw; }
+    #typing { margin: 0; }
+    .icon, #notesBtn { width: 35px; }
+    #dock .divider { margin-inline: 2px; }
+    #demo { padding-inline: 10px; gap: 5px; }
+    #looks { padding-inline: 3px; }
+    #looks .swatch { width: 18px; height: 18px; }
+  }
+  @media (width < 420px) {
+    #library { padding: 6px; }
+    #builtins button { gap: 8px; padding-inline: 7px; font-size: .8125rem; }
+    #builtins .swatch { width: 21px; height: 21px; }
+    #builtins small { font-size: .6875rem; }
+    #library #builtins button[aria-pressed=true]::after { content: none; }
+  }
+  @media (width < 390px) {
+    #bar #statusText { font-size: 0; }
+    #bar #statusText::before { content: 'MIDI'; font-size: .75rem; }
+    #dock .divider, #looks .swatch { display: none; }
+    #bar #status { padding-inline: 6px; }
+    #bar #dot { width: 5px; height: 5px; }
+    #bar #statusText { max-width: 16vw; }
+    #brand svg { width: 23px; }
+  }
+  @media (height < 620px) {
+    :root { --header: 54px; --gap: 10px; }
+    #dock { padding-block: 4px; }
+    #demo { height: 36px; }
+    #panel:not(.float) { max-height: calc(100dvh - var(--header) - 6px); }
+    #head { padding-block: 2px; }
+    #find { padding-bottom: 6px; }
+  }
+  @media (pointer: coarse) {
+    #notesTools { opacity: 1; }
+    input[type=range] { height: 32px; }
+    .chips span { padding-block: 9px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ui, button, .nview, #notice { transition: none; }
+  }
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<canvas id="c" aria-label="Interactive 88-key piano. Click or drag across the keys to play, or enable computer keys with K."></canvas>
 
-<div id="bar" class="ui">
-  <div id="status"><span id="dot"></span><span id="statusText">Looking for MIDI…</span></div>
-  <button id="notesBtn" title="Notes window (N)">Notes</button>
-  <button id="toggle" title="Controls (H)">Controls</button>
-  <button id="fs" title="Fullscreen (F)">Fullscreen</button>
+<header id="bar" class="ui">
+  <div id="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <defs><linearGradient id="spectrum"><stop stop-color="#84eaff"/><stop offset=".47" stop-color="#ab9cff"/><stop offset="1" stop-color="#eda6ff"/></linearGradient></defs>
+      <path d="M2 18v5m6-12v18m6-23v29m6-22v14m6-23v28m6-22v15m6-9v5" stroke="url(#spectrum)" stroke-width="3.2" stroke-linecap="round"/>
+    </svg>
+    Rachmaninoff
+  </div>
+  <div class="tools">
+    <button id="status" title="Connect a MIDI instrument"><span id="dot"></span><span id="statusText">Connect MIDI</span></button>
+    <button id="micToggle" class="icon" aria-label="Microphone" title="Start microphone" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+    </button>
+    <span class="divider"></span>
+    <button id="notesBtn" aria-label="Sheet music" title="Sheet music (N)" aria-controls="notes" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M9 17.5V5l11-2v12.5M9 9l11-2"/><ellipse cx="5.5" cy="17.5" rx="3.5" ry="2.8"/><ellipse cx="16.5" cy="15.5" rx="3.5" ry="2.8"/></svg><span>Sheet music</span>
+    </button>
+    <button id="toggle" aria-label="Controls" title="Controls (H)" aria-controls="panel" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.3"/><circle cx="15" cy="17" r="2.3"/></svg><span>Controls</span>
+    </button>
+    <button id="typing" class="icon" aria-label="Play with computer keys" title="Play with computer keys (P)" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h.01M8.5 9h.01M12 9h.01M15.5 9h.01M19 9h.01M5 12h.01M8.5 12h.01M12 12h.01M15.5 12h.01M19 12h.01M8 15h8"/></svg>
+    </button>
+    <button id="fs" class="icon" aria-label="Fullscreen" title="Fullscreen (F)">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+    </button>
+  </div>
+</header>
+
+<div id="dock" class="ui" role="group" aria-label="Performance">
+  <button id="demo">
+    <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 4.6a1.7 1.7 0 0 1 2.6-1.4l12 7.4a1.65 1.65 0 0 1 0 2.8l-12 7.4A1.7 1.7 0 0 1 6 19.4Z"/></svg>
+    <span>Play demo</span>
+  </button>
+  <span class="divider"></span>
+  <button id="looks" aria-expanded="false" aria-controls="library" title="Choose a visual preset">
+    <span class="swatch"></span><span id="lookName">Nocturne</span>
+    <svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg>
+  </button>
+  <button id="shuffle" class="icon" title="Randomize (R)" aria-label="Randomize">
+    <svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2.4 0 3.7-1.8 5-3.6m4-5C15.3 7.6 16.4 6 18 6h3m-3-3 3 3-3 3"/></svg>
+  </button>
+  <span class="divider"></span>
+  <div id="sound">
+    <button id="mute" class="icon" aria-label="Mute piano" title="Mute piano">
+      <svg viewBox="0 0 24 24"><path d="M11.5 4 6 9H3v6h3l5.5 5z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7m3-10.5a10 10 0 0 1 0 14"/><path class="cross" d="m16 10 5 5m0-5-5 5"/></svg>
+    </button>
+    <input id="volume" type="range" min="0" max="100" value="65" aria-label="Piano volume">
+  </div>
+  <div id="library" hidden role="group" aria-label="Visual presets">
+    <div class="subhead">Visual presets</div>
+    <div id="builtins"></div>
+    <button id="manage">Save &amp; share presets <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
 </div>
+<div id="notice" role="status"></div>
 
-<div id="panel" class="ui">
-  <div id="head"><span>Controls</span><button id="detach" title="Pull the panel loose to move and resize it">Detach</button></div>
-  <div id="find"><input id="search" type="text" placeholder="Find a setting  ( / )" spellcheck="false" autocomplete="off" aria-label="Find a setting"></div>
+<aside id="panel" class="ui" aria-label="Controls" hidden>
+  <div id="head"><span>Controls</span><button id="detach" title="Pull the panel loose to move and resize it">Detach</button>
+    <button id="closePanel" aria-label="Close controls" title="Close (H)"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+  </div>
+  <div id="find">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+    <input id="search" type="text" placeholder="Find a setting" spellcheck="false" autocomplete="off" aria-label="Find a setting">
+    <kbd aria-hidden="true">/</kbd><button id="clear" aria-label="Clear search">✕</button>
+  </div>
   <div id="body">
-    <div id="rail" role="tablist" aria-orientation="vertical"></div>
+    <div id="rail" aria-label="Settings" role="tablist" aria-orientation="vertical"></div>
     <div id="pages">
       <div id="nofind" hidden>No setting matches.</div>
       <div class="sub" id="presets" data-tab="Presets">
         <div class="subhead">Saved looks</div>
         <div class="pair">
-          <input id="pname" type="text" placeholder="Name this look" spellcheck="false" autocomplete="off">
+          <input id="pname" aria-label="Preset name" type="text" placeholder="Name this look" spellcheck="false" autocomplete="off">
           <button id="psave">Save</button>
         </div>
         <div id="plist"></div>
@@ -199,7 +426,7 @@
           <button id="copyCode">Copy code</button>
         </div>
         <div class="pair">
-          <input id="code" type="text" placeholder="Paste code or link" spellcheck="false" autocomplete="off">
+          <input id="code" aria-label="Preset code or link" type="text" placeholder="Paste code or link" spellcheck="false" autocomplete="off">
           <button id="load">Load</button>
         </div>
       </div>
@@ -212,12 +439,12 @@
       </div>
     </div>
   </div>
-</div>
+</aside>
 
 <div id="notes" hidden role="region" aria-label="Notes">
   <div id="notesTools">
-    <button id="notesGear" title="Settings" aria-label="Notes settings" aria-expanded="false">⚙</button>
-    <button id="notesClose" title="Close (N)" aria-label="Close notes">✕</button>
+    <button id="notesGear" title="Settings" aria-label="Notes settings" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/></svg></button>
+    <button id="notesClose" title="Close (N)" aria-label="Close notes"><svg viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
   </div>
   <div id="notesSettings" hidden></div>
   <div class="nview" id="nview" aria-live="polite">
@@ -258,10 +485,10 @@
       { key: 'mmode',     label: 'Microphone',      min: 0,    max: 3,   step: 1,    def: 1, choice: true, names: NOTE_MODES },
     ] },
     { tab: 'Notes', title: 'Bars', controls: [
+      { key: 'nstyle', label: 'Appearance', def: 0, names: ['Classic', 'Helix', 'Crystal'], when: () => uses(1) },
       { key: 'speed',     label: 'Speed',           min: 0.05, max: 1.5, step: 0.01, def: 0.35, when: () => uses(1, 2) },
       { key: 'width',     label: 'Note width',      min: 0.2,  max: 1,   step: 0.01, def: 0.8,  when: () => uses(1, 2) },
-      { key: 'round',     label: 'Roundness',       min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) },
-      { key: 'wiggle',    label: 'Wiggle',          min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(1) },
+      { key: 'round',     label: 'Roundness',       min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) && S.nstyle === 0 },
     ] },
     // Past a line above the keyboard, bars fade out and drift off as smoke. Dissolve height
     // puts that line a share of the way from the keyboard to the top of the screen.
@@ -277,8 +504,6 @@
     { tab: 'Notes', title: 'Wireframe', controls: [
       { key: 'gspread',   label: 'Spread time',     min: 0.2,  max: 8,   step: 0.1,  def: 2.5, when: () => uses(2) },
       { key: 'ghold',     label: 'Held notes',      min: 0,    max: 1,   step: 1,    def: 1, names: ['Stop spreading', 'Keep spreading'], when: () => uses(2) },
-      { key: 'gshimmer',  label: 'Shimmer',         min: 0,    max: 1,   step: 0.01, def: 0.3,  when: () => uses(2) },
-      { key: 'gelectric', label: 'Electric',        min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(2) },
       { key: 'gsparks',   label: 'Sparks',          min: 0,    max: 1,   step: 0.01, def: 0.25, when: () => uses(2) },
     ] },
     { tab: 'Notes', title: 'Thunder clouds', controls: [
@@ -291,12 +516,14 @@
       { key: 'vsens',     label: 'Velocity sensitivity', min: 0, max: 1, step: 0.01, def: 0.5,  when: () => uses(1, 2, 3) },
     ] },
     { tab: 'Color', title: 'Color', controls: [
-      { key: 'hue',       label: 'Hue',             min: 0,    max: 360, step: 1,    def: 215 },
-      { key: 'spread',    label: 'Color spread',    min: 0,    max: 360, step: 1,    def: 110 },
+      { key: 'hue',       label: 'Hue',             min: 0,    max: 360, step: 1,    def: 183 },
+      { key: 'spread',    label: 'Color spread',    min: 0,    max: 360, step: 1,    def: 139 },
       { key: 'cmode',     label: 'Color by',        min: 0,    max: 2,   step: 1,    def: 0, names: ['Pitch', 'Pitch class', 'Velocity'], when: () => uses(1, 2, 3) },
       { key: 'glow',      label: 'Glow',            min: 0,    max: 1,   step: 0.01, def: 0.6 },
     ] },
     { tab: 'Keys', title: 'Keyboard', controls: [
+      { key: 'radiant', label: 'Radiant glow', def: 0, names: ['Off', 'On'] },
+      { key: 'rwidth', label: 'Glow width', min: 0, max: 1, step: .01, def: .45, when: () => S.radiant },
       { key: 'keys',      label: 'Keyboard height', min: 0,    max: 0.3, step: 0.005, def: 0.16 },
     ] },
     // The strip along the top of the keys: plain felt, an LED band, or a bed of fire. Played keys
@@ -307,7 +534,6 @@
       { key: 'sheight',   label: 'Height',          min: 0,    max: 1,   step: 0.01, def: 0.4,  when: () => S.stype > 0 },
     ] },
     { tab: 'Effects', title: 'Particles', controls: [
-      { key: 'ptype',     label: 'Type',            min: 0,    max: 2,   step: 1,    def: 0, choice: true, names: ['Standard', 'Flame', 'Water'] },
       { key: 'particles', label: 'Amount',          min: 0,    max: 1,   step: 0.01, def: 0.4 },
       { key: 'pspeed',    label: 'Speed',           min: 0.2,  max: 3,   step: 0.01, def: 1 },
       { key: 'pspread',   label: 'Spread',          min: 0,    max: 3,   step: 0.01, def: 1 },
@@ -331,10 +557,12 @@
       { key: 'xgeo',      label: 'Geometry',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Sharp', 'Pixelated'], when: () => S.xmode === 1 },
     ] },
     { tab: 'Backdrop', title: 'Geometry', controls: [
-      // New shapes go on the end: a preset stores the shape as its place in this list
-      { key: 'gshape',    label: 'Shape',           min: 0,    max: 12,  step: 1,    def: 0, choice: true,
-        names: ['Star weave', 'Lotus', 'Lattice', 'Flower of Life', "Metatron's Cube", 'Mystic Rose', 'Torus',
-          'Phyllotaxis', 'Spirograph', 'Circle of fifths', 'Platonic solids', 'Penrose tiling', 'Girih star'] },
+      // Shape IDs are permanent in links and saved looks. Leave retired IDs unused.
+      { key: 'gshape', label: 'Shape', def: 13, names: {
+        0: 'Star weave', 1: 'Lotus', 2: 'Lattice', 3: 'Flower of Life', 4: "Metatron's Cube", 5: 'Mystic Rose',
+        6: 'Torus', 9: 'Circle of fifths', 13: 'Resonance',
+        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot', 17: 'Orrery', 19: 'Binary',
+      } },
       { key: 'gcomplex',  label: 'Complexity',      min: 1,    max: 10,  step: 1,    def: 5 },
       { key: 'gsize',     label: 'Size',            min: 0.3,  max: 2,   step: 0.01, def: 1 },
       { key: 'gline',     label: 'Line weight',     min: 0.3,  max: 4,   step: 0.05, def: 1 },
@@ -342,8 +570,14 @@
       { key: 'gopacity',  label: 'Opacity',         min: 0,    max: 1,   step: 0.01, def: 0.35 },
       { key: 'gsat',      label: 'Saturation',      min: 0,    max: 1,   step: 0.01, def: 0.8, when: () => uses(0, 1, 3) },
     ] },
-    // How the backdrop answers what you play. With Geometry appears set to When played (or in
-    // Wireframe), Draw speed and Fade time set how fast lines draw in and how long they stay.
+    { tab: 'Backdrop', title: 'Atmosphere', controls: [
+      { key: 'sky', label: 'Starlight', def: 1, names: ['Off', 'On'] },
+      { key: 'nebula', label: 'Nebula', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'aurora', label: 'Northern lights', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'storm', label: 'Thunderstorm', keywords: 'lightning', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'meteors', label: 'Meteor shower', min: 0, max: 1, step: .01, def: 0 },
+    ] },
+    // Draw speed and Fade time apply to When played and Wireframe.
     { tab: 'Backdrop', title: 'Reaction', controls: [
       { key: 'greact',    label: 'Play response',   min: 0,    max: 1,   step: 0.01, def: 0.4 },
       { key: 'greveal',   label: 'Geometry appears', min: 0,   max: 1,   step: 1,    def: 0, names: ['Always', 'When played'] },
@@ -376,58 +610,79 @@
     ] },
     // The settings below belong to this screen, so presets and Randomize leave them alone.
     { tab: 'Live', title: 'Panel', controls: [
-      { key: 'popacity',  label: 'Controls opacity', min: 0,   max: 1,   step: 0.01, def: 0.85, local: true },
+      { key: 'popacity',  label: 'Controls opacity', min: 0,   max: 1,   step: 0.01, def: 0.94, local: true },
     ] },
   ];
   const CONTROLS = GROUPS.flatMap(g => g.controls);
+  let intro = true;
   const STORE = 'rach-viz-settings';
+  const nocturne = { dissolve: 1 };
   const S = {};
-  CONTROLS.forEach(c => S[c.key] = c.def);
-  try { Object.assign(S, JSON.parse(localStorage.getItem(STORE) || '{}')); } catch {}
+  CONTROLS.forEach(c => S[c.key] = nocturne[c.key] ?? c.def);
+  try {
+    const previous = JSON.parse(localStorage.getItem(STORE));
+    if (previous) {
+      S.sky = 0;
+      for (const { key } of CONTROLS) if (Number.isFinite(previous[key])) S[key] = previous[key];
+    }
+  } catch {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
   // inputs[key]: { set, rows }. A control can have a row in the main panel and another in the
   // notes window's drawer; set() moves every copy.
   const inputs = {}, sections = {}, drawerSections = {};
   const drawer = document.getElementById('notesSettings');
-  const changed = () => { save(); dropHash(); syncRows(); clickSettingsChanged(); notesSettingsChanged(); };
-  let peekUntil = 0, peek = 0; // when the tall colour band should stand until, and how far up it is (0..1)
-  // A control with named options shows them all as chips; a number gets a slider.
-  // The chips carry their label unless the section's own title already says it.
+  const changed = () => { intro = false; save(); dropHash(); syncRows(); syncLook(); clickSettingsChanged(); notesSettingsChanged(); };
+  let peekUntil = 0, peek = 0, peekKey, peekRow;
+  function fillRange(input) {
+    const fraction = (input.value - input.min) / (input.max - input.min);
+    input.style.setProperty('--value', fraction * 100 + '%');
+  }
+  // A control with named options shows them as chips. A number gets a slider.
   const makeRow = (c, copy, title) => {
       const row = document.createElement('div');
-      row.dataset.find = [c.label, ...(c.names || [])].join(' ').toLowerCase();
+      row.dataset.find = [c.label, c.keywords, ...Object.values(c.names || {})].join(' ').toLowerCase();
       let set; // takes any number, keeps the nearest value the control allows
       if (c.names) {
         row.className = 'chips';
         row.setAttribute('role', 'radiogroup');
         row.setAttribute('aria-label', c.label);
         const tag = c.label !== 'Kind' && c.label !== title;
-        row.innerHTML = (tag ? `<div class="tag">${c.label}</div>` : '') + c.names.map((name, i) =>
+        row.innerHTML = (tag ? `<div class="tag">${c.label}</div>` : '') + Object.entries(c.names).map(([i, name]) =>
           `<label><input type="radio" name="${c.key}-${copy}" value="${i}"><span>${name}</span></label>`).join('');
-        const radios = [...row.querySelectorAll('input')];
+        const radios = new Map([...row.querySelectorAll('input')].map(r => [+r.value, r]));
         set = v => {
-          S[c.key] = Math.min(c.max, Math.max(c.min, Math.round(v) || 0));
-          radios[S[c.key]].checked = true;
+          const id = Math.round(v);
+          S[c.key] = radios.has(id) ? id : c.def;
+          radios.get(S[c.key]).checked = true;
         };
         row.addEventListener('change', e => { inputs[c.key].set(+e.target.value); changed(); });
       } else {
         row.className = 'row';
-        row.innerHTML = `<label><span>${c.label}</span><output></output></label>
-          <input type="range" min="${c.min}" max="${c.max}" step="${c.step}">`;
+        row.innerHTML = `<label for="${c.key}-${copy}"><span>${c.label}</span><output></output></label>
+          <input id="${c.key}-${copy}" type="range" min="${c.min}" max="${c.max}" step="${c.step}">`;
         const input = row.querySelector('input'), out = row.querySelector('output');
-        const show = () => out.textContent = c.names ? c.names[+input.value] : (+input.value).toFixed(c.step < 1 ? 2 : 0);
+        const show = () => {
+          out.textContent = (+input.value).toFixed(c.step === .005 ? 3 : c.step < 1 ? 2 : 0);
+          fillRange(input);
+        };
         // the range input clamps and snaps to its step
         set = v => { input.value = v; S[c.key] = +input.value; show(); };
         input.addEventListener('input', () => { inputs[c.key].set(+input.value); changed(); });
-        if (c.key === 'hue' || c.key === 'spread') {
-          // The colour band above the keys stands tall while either slider is in hand
-          row.classList.add('live');
-          const hold = () => { peekUntil = Infinity; };
-          const letGo = () => { peekUntil = performance.now() + 900; };
-          input.addEventListener('pointerdown', hold);
-          input.addEventListener('input', () => { if (peekUntil !== Infinity) letGo(); });
-          for (const type of ['pointerup', 'pointercancel', 'change', 'blur']) input.addEventListener(type, letGo);
+        if (['hue', 'spread', 'rwidth', 'aurora', 'nebula', 'storm', 'meteors'].includes(c.key)) {
+          // Reveal the canvas behind the slider, even on a narrow phone.
+          const previewSlider = until => {
+            peekRow?.classList.remove('live');
+            peekRow = row; peekKey = c.key; peekUntil = until;
+            row.classList.add('live');
+          };
+          const linger = () => previewSlider(performance.now() + 550);
+          input.addEventListener('pointerdown', () => previewSlider(Infinity));
+          input.addEventListener('input', () => { if (peekUntil !== Infinity) linger(); });
+          input.addEventListener('pointerup', linger);
+          for (const type of ['pointercancel', 'blur']) input.addEventListener(type, () => {
+            if (peekRow === row) peekUntil = 0;
+          });
         }
       }
       return { row, set };
@@ -443,10 +698,20 @@
     page.innerHTML = `<h2>${name}</h2>`;
     pagesBox.appendChild(page);
     const btn = railBtns[name] = document.createElement('button');
+    btn.id = 'tab-' + name; page.id = 'page-' + name;
+    page.setAttribute('aria-labelledby', btn.id);
+    btn.setAttribute('aria-controls', page.id);
     btn.setAttribute('role', 'tab');
     btn.title = `${name} (${i + 1})`;
     btn.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${name}`;
     btn.onclick = () => setTab(name);
+    btn.onkeydown = e => {
+      const n = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: TABS.length - 1 }[e.key];
+      if (n == null) return;
+      e.preventDefault();
+      const next = TABS[(n + TABS.length) % TABS.length][0];
+      setTab(next); railBtns[next].focus();
+    };
     rail.appendChild(btn);
   });
   const panelSubs = []; // every section in the panel, with the rows its controls made
@@ -495,8 +760,11 @@
   function setTab(name) {
     tab = name;
     try { localStorage.setItem(TAB_STORE, name); } catch {}
-    for (const [n, btn] of Object.entries(railBtns)) btn.setAttribute('aria-selected', n === name);
-    if (!searchBox.value) for (const [n, page] of Object.entries(pages)) page.hidden = n !== name;
+    for (const [n, btn] of Object.entries(railBtns)) {
+      btn.setAttribute('aria-selected', n === name);
+      btn.tabIndex = n === name ? 0 : -1;
+    }
+    if (!searchBox.value.trim()) for (const [n, page] of Object.entries(pages)) page.hidden = n !== name;
     pagesBox.scrollTop = 0;
   }
   // Typing shows every setting whose name, options, or section match, across all tabs
@@ -525,19 +793,25 @@
     }
     noFind.hidden = !q || any;
   }
-  searchBox.addEventListener('input', runSearch);
+  searchBox.addEventListener('input', () => { runSearch(); pagesBox.scrollTop = 0; });
+  document.getElementById('clear').onclick = () => {
+    searchBox.value = ''; runSearch(); setTab(tab); searchBox.focus();
+  };
   searchBox.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { searchBox.value = ''; runSearch(); setTab(tab); searchBox.blur(); }
+    if (e.key === 'Escape') { e.stopPropagation(); searchBox.value = ''; runSearch(); setTab(tab); searchBox.blur(); }
   });
   setTab(tab);
   syncRows();
   document.getElementById('reset').onclick = () => {
-    for (const c of CONTROLS) inputs[c.key].set(c.def);
+    for (const c of CONTROLS) inputs[c.key].set(nocturne[c.key] ?? c.def);
     changed();
   };
   // Every control gets a uniform random value from its own range
   const randomize = () => {
-    for (const c of CONTROLS) if (!c.local && !c.keep) inputs[c.key].set(c.min + Math.random() * (c.max - c.min));
+    for (const c of CONTROLS) if (!c.local && !c.keep) {
+      const ids = c.names && Object.keys(c.names);
+      inputs[c.key].set(ids ? +ids[Math.floor(Math.random() * ids.length)] : c.min + Math.random() * (c.max - c.min));
+    }
     changed();
   };
   document.getElementById('random').onclick = randomize;
@@ -639,7 +913,14 @@
       if (raw == null || !Number.isFinite(v)) continue;
       inputs[c.key].set(v); found++;
     }
-    if (found) { save(); syncRows(); }
+    // Full presets from earlier versions used plain bars and, before Nocturne, a dark sky.
+    if (found && params.has('nmode') && params.has('gshape')) {
+      if (!params.has('sky')) inputs.sky.set(0);
+      for (const key of ['nstyle', 'radiant', 'rwidth', 'nebula', 'aurora', 'storm', 'meteors']) {
+        if (!params.has(key)) inputs[key].set(defaults[key]);
+      }
+    }
+    if (found) { intro = false; save(); syncRows(); syncLook(); }
     return found > 0;
   }
   // Once the sliders move, the preset in the address bar no longer describes them
@@ -701,20 +982,94 @@
   nameBox.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
   showSaved();
 
+  // A built-in look is a complete visual preset. Applying one never changes
+  // local settings like the metronome, sheet music, or panel opacity.
+  const looks = [
+    ['Nocturne', nocturne, 'Resonance'],
+    ['Afterglow', { radiant: 1, rwidth: .63, nstyle: 1, gopacity: .24, gspin: -.19, particles: .18 }, 'Glow · Helix'],
+    ['Eclipse', { dissolve: 1, gshape: 14, nebula: .65, hue: 321, spread: 94, gopacity: .52, gsat: .92, glow: .82, particles: .22 }, 'Nebula'],
+    ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
+    ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
+    ['Aurora', { aurora: .78, radiant: 1, gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Northern lights'],
+    ['Ember', { gshape: 19, hue: 190, spread: 208, gsat: .94, gopacity: .65, gspin: .31, gcomplex: 6, stype: 2, sheight: .18, nebula: .27 }, 'Binary · Fire'],
+    ['Moonlight', { dissolve: 1, gshape: 17, hue: 187, spread: 72, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Orrery · Crystal'],
+    ['Tempest', { storm: .82, gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, topacity: .45, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0 }, 'Lightning · Rain'],
+    ['Prism', { gshape: 16, hue: 300, spread: 245, gcomplex: 6, gopacity: .38, nmode: 2, mmode: 2, sky: 0 }, 'Flux · Wireframe'],
+    ['Vesper', { dissolve: 1, gshape: 5, meteors: .84, nebula: .48, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Meteors · Reveal'],
+    ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0 }, 'Classic'],
+  ];
+  const lookBtn = document.getElementById('looks'), library = document.getElementById('library');
+  const lookName = document.getElementById('lookName');
+  function paintSwatch(el, hue, spread) {
+    for (const [i, prop] of ['--from', '--mid', '--to'].entries()) {
+      el.style.setProperty(prop, `hsl(${hue + spread * i / 2}, 95%, 70%)`);
+    }
+  }
+  function showLibrary(open) {
+    library.hidden = !open;
+    lookBtn.setAttribute('aria-expanded', open);
+    if (open) {
+      if (!panel.hidden) showPanel(false);
+      (library.querySelector('[aria-pressed=true]') || library.querySelector('button')).focus();
+    } else if (library.contains(document.activeElement)) lookBtn.focus();
+  }
+  const visualControls = CONTROLS.filter(c => !c.local);
+  const defaults = Object.fromEntries(visualControls.map(c => [c.key, c.def]));
+  const choices = looks.map(([name, values, detail]) => {
+    const button = document.createElement('button');
+    button.innerHTML = `<span class="swatch"></span><span><span>${name}</span><small>${detail}</small></span>`;
+    paintSwatch(button.firstChild, values.hue ?? defaults.hue, values.spread ?? defaults.spread);
+    button.onclick = () => {
+      for (const c of visualControls) inputs[c.key].set(values[c.key] ?? c.def);
+      changed();
+      showLibrary(false);
+    };
+    document.getElementById('builtins').appendChild(button);
+    return button;
+  });
+  function syncLook() {
+    const at = looks.findIndex(([, values]) => visualControls.every(c => S[c.key] === (values[c.key] ?? c.def)));
+    choices.forEach((b, i) => b.setAttribute('aria-pressed', i === at));
+    lookName.textContent = looks[at]?.[0] || 'Custom';
+    paintSwatch(lookBtn.firstElementChild, S.hue, S.spread);
+    document.documentElement.style.setProperty('--keys', S.keys * 100 + 'dvh');
+  }
+  lookBtn.onclick = () => showLibrary(library.hidden);
+  document.getElementById('shuffle').onclick = randomize;
+  document.getElementById('manage').onclick = () => { showLibrary(false); openTab('Presets'); };
+  for (const type of ['pointerdown', 'focusin']) addEventListener(type, e => {
+    if (!library.hidden && !library.contains(e.target) && !lookBtn.contains(e.target)) showLibrary(false);
+  });
+  syncLook();
+
   if (location.hash.length > 1) loadPreset(location.hash);
   addEventListener('hashchange', () => { if (location.hash.length > 1) loadPreset(location.hash); });
 
   // ---------- Keyboard geometry ----------
-  const LOW = 21, HIGH = 108, WHITES = 52;
+  const LOW = 21, HIGH = 108;
+  const smallScreen = matchMedia('(width < 720px)');
+  const typingBtn = document.getElementById('typing');
+  const letters = 'AWSEDFTGYHUJK';
+  let typing = false, octave = 4, whiteCount = 52;
   const isBlack = n => [1, 3, 6, 8, 10].includes(n % 12);
   const keyGeo = []; // per note: { x, w, black } in units of white-key widths
-  {
-    let wi = 0;
+  function layoutKeys() {
+    // Zoom only for local play on narrow screens. Keep coordinates for every
+    // pitch, so existing trails can finish and incoming devices can zoom out.
+    const zoom = typing && smallScreen.matches;
+    whiteCount = zoom ? 14 : 52;
+    typingBtn.title = smallScreen.matches
+      ? (zoom ? 'Show full piano' : 'Enlarge piano keys') : 'Play with computer keys (P)';
+    typingBtn.setAttribute('aria-label', typingBtn.title);
+    let wi = zoom ? -(2 + 7 * (octave - 1)) : 0; // A0 and B0 precede C1
     for (let n = LOW; n <= HIGH; n++) {
       if (isBlack(n)) keyGeo[n] = { x: wi - 0.3, w: 0.6, black: true };
       else { keyGeo[n] = { x: wi, w: 1, black: false }; wi++; }
     }
   }
+
+  layoutKeys();
+  smallScreen.addEventListener('change', layoutKeys);
 
   // ---------- Canvas ----------
   const canvas = document.getElementById('c');
@@ -722,10 +1077,18 @@
   // Bars render to their own layer: they glow additively against each other, then cover the backdrop
   const barCanvas = document.createElement('canvas');
   const bctx = barCanvas.getContext('2d');
-  let W = 0, H = 0, DPR = 1;
+  let W = 0, H = 0, DPR = 1, stageWidth = 0;
+  function layoutStage() {
+    // The controls overlay narrow screens and reserve a column on larger ones.
+    // The piano and incoming notes always use the entire canvas.
+    const docked = W >= 1000 && !panel.hidden && !panel.classList.contains('float');
+    stageWidth = docked ? panel.offsetLeft : W;
+    document.documentElement.style.setProperty('--stage-center', stageWidth / 2 + 'px');
+  }
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
+    layoutStage();
     barCanvas.width = canvas.width = Math.round(W * DPR);
     barCanvas.height = canvas.height = Math.round(H * DPR);
   }
@@ -745,7 +1108,13 @@
     else gctx.clearRect(0, 0, gw, gh);
     gctx.filter = `blur(${sigma / k}px)`;
     gctx.drawImage(barCanvas, 0, 0, W / k, H / k);
-    bctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
+    // Light up the background behind the crystal without filling its clear faces.
+    if (S.nstyle === 2) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
+      ctx.restore();
+    } else bctx.drawImage(glowCanvas, 0, 0, gw * k, gh * k);
   }
 
   // ---------- 8-bit ----------
@@ -818,7 +1187,7 @@
     }
   }
   const spriteCol = hue => Math.round(((hue % 360) + 360) % 360 * HUES / 360) % HUES;
-  // The colours of fire by heat, shared by the Fire strip and flame particles
+  // The Fire strip's heat palette
   const FIRE_PAL = new Uint8ClampedArray(256 * 4);
   {
     const stops = [[0, 0, 0, 0], [0.15, 90, 8, 0], [0.35, 200, 40, 0], [0.55, 255, 120, 10], [0.75, 255, 200, 60], [1, 255, 250, 220]];
@@ -829,54 +1198,13 @@
       FIRE_PAL[i * 4 + 3] = Math.min(255, t * 3 * 255);
     }
   }
-  // Flame particles: small tongues of fire in the Fire strip's own colours, round at the base and
-  // drawn up to a point, a column per stage of age as they cool from white-hot to deep red.
-  // Water particles: pale droplets with a bright highlight, a column per brightness.
-  const FLAME_STEPS = 16, DROP_TONES = 4, FW = 32, FH = 48;
-  const flameSprites = document.createElement('canvas'), dropSprites = document.createElement('canvas');
-  {
-    flameSprites.width = FLAME_STEPS * FW; flameSprites.height = FH;
-    let sc = flameSprites.getContext('2d');
-    const img = sc.createImageData(FLAME_STEPS * FW, FH), d = img.data, R = FW / 2 - 1;
-    for (let i = 0; i < FLAME_STEPS; i++) {
-      const heat = 1.35 * (1 - 0.75 * i / (FLAME_STEPS - 1)); // it cools as it ages
-      for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
-        // Distance in a teardrop: full width at the base, narrowing to a tip at the top
-        const v = (y - FH * 0.66) / R, up = Math.max(0, -v) / 1.9, u = (x - FW / 2 + 0.5) / (R * Math.max(0.08, 1 - up));
-        const dist = Math.hypot(u, v < 0 ? up : v);
-        const h = Math.max(0, 1 - dist) ** 0.9 * heat * (0.92 + 0.16 * Math.random());
-        const k = Math.min(255, h * 255 | 0) * 4, o = (y * FLAME_STEPS * FW + i * FW + x) * 4;
-        d[o] = FIRE_PAL[k]; d[o + 1] = FIRE_PAL[k + 1]; d[o + 2] = FIRE_PAL[k + 2]; d[o + 3] = FIRE_PAL[k + 3];
-      }
-    }
-    sc.putImageData(img, 0, 0);
-    // Softened like the strip's flames, each tongue blurred within its own cell
-    const raw = document.createElement('canvas');
-    raw.width = flameSprites.width; raw.height = FH;
-    raw.getContext('2d').drawImage(flameSprites, 0, 0);
-    sc.clearRect(0, 0, flameSprites.width, FH);
-    sc.filter = 'blur(1.5px)';
-    for (let i = 0; i < FLAME_STEPS; i++) {
-      sc.save(); sc.beginPath(); sc.rect(i * FW, 0, FW, FH); sc.clip();
-      sc.drawImage(raw, 0, 0); sc.restore();
-    }
-    sc.filter = 'none';
-    dropSprites.width = DROP_TONES * CELL; dropSprites.height = CELL;
-    sc = dropSprites.getContext('2d');
-    for (let i = 0; i < DROP_TONES; i++) {
-      const cx = (i + 0.5) * CELL, c = CELL / 2, l = 55 + 30 * (i + 0.5) / DROP_TONES;
-      sc.fillStyle = `hsla(198, 90%, ${l}%, 0.85)`;
-      sc.beginPath(); sc.arc(cx, c, DOT, 0, Math.PI * 2); sc.fill();
-      sc.fillStyle = `hsla(190, 100%, 96%, 0.9)`;
-      sc.beginPath(); sc.arc(cx - DOT * 0.35, c - DOT * 0.35, DOT * 0.35, 0, Math.PI * 2); sc.fill();
-    }
-  }
-
   // ---------- Note state ----------
-  const held = new Map();   // note -> bar
+  let performed = false;
+  const held = new Map();   // source * 128 + note -> bar
   const bars = [];          // { note, vel, start, end|null }
   const particles = [];
   const flash = new Float32Array(128);
+  const releasedAt = new Float64Array(128).fill(-Infinity);
   const MAX_PARTICLES = 9000;
 
   const lastVel = new Float32Array(128).fill(0.8); // how hard each key was last struck
@@ -891,22 +1219,27 @@
   const feel = vel => Math.max(0, Math.min(1.3, 0.7 + (vel - 0.7) * 2 * S.vsens));
   const girth = vel => 1 + Math.max(0, S.vsens - 0.5) * 0.8 * (vel - 0.7);
 
-  // A note comes from MIDI (or the pointer) or from the microphone, and each source has its own
-  // mode. The two are held apart, so the same key can be down from both at once.
+  // Independent source slots let a MIDI note, microphone, local key and demo
+  // hold the same pitch without releasing each other. The mic has its own mode.
+  const MIDI = 0, MIC = 1, LOCAL = 2, DEMO = 3;
   const modeFor = mic => mic ? S.mmode : S.nmode;
   const modeOf = bar => modeFor(bar.mic);
   const keyMic = new Uint8Array(128); // which source last played each key
   const modeAt = n => modeFor(keyMic[n]);
   const downBar = []; // per note: a bar holding it down this frame, if any
 
-  function noteOn(n, vel = 0.8, mic = false) {
+  function noteOn(n, vel = 0.8, source = MIDI) {
     if (n < LOW || n > HIGH) return;
-    mic = !!mic;
-    if (held.has(n + mic * 128)) noteOff(n, mic);
+    if (!performed) wake();
+    performed = true; intro = false;
+    if (demo && source !== DEMO) stopDemo();
+    if (typing && smallScreen.matches && source !== LOCAL) toggleTyping();
+    const mic = +source === MIC;
+    if (held.has(n + source * 128)) noteOff(n, source);
     // jh, ja, js: a little of this note's own in its dissolve height, smoke amount, and spread
     const bar = { note: n, vel, start: performance.now(), end: null, mic,
       jh: Math.random() * 2 - 1, ja: Math.random() * 2 - 1, js: Math.random() * 2 - 1 };
-    held.set(n + mic * 128, bar); bars.push(bar);
+    held.set(n + source * 128, bar); bars.push(bar);
     flash[n] = 1; lastVel[n] = vel; keyMic[n] = mic;
     feed(bar);
     const mode = modeOf(bar);
@@ -918,11 +1251,10 @@
     burst(n, vel, Math.round(amount() * 0.5 * (0.4 + vel)));
     notesChanged(n, true);
   }
-  function noteOff(n, mic = false) {
-    mic = !!mic;
-    const bar = held.get(n + mic * 128);
-    if (bar) { bar.end = performance.now(); held.delete(n + mic * 128); notesChanged(n, false); }
-    if (modeFor(mic) === 0) flash[n] = Math.max(flash[n], 0.7); // with no bar, the key itself fades out
+  function noteOff(n, source = MIDI) {
+    const bar = held.get(n + source * 128);
+    if (bar) { releasedAt[n] = bar.end = performance.now(); held.delete(n + source * 128); notesChanged(n, false); }
+    if (modeFor(+source === MIC) === 0) flash[n] = Math.max(flash[n], 0.7); // with no bar, the key itself fades out
   }
 
   // Particle slider is curved so the top of its range gets wild
@@ -930,15 +1262,13 @@
 
   function spawn(x, y, vx, vy, life, size, hue) {
     if (particles.length < MAX_PARTICLES) {
-      const t = S.stype === 2 ? 1 : S.ptype; // the Fire strip turns every particle to flame
-      life *= S.plife * (t === 2 ? 1.4 : 1);
-      if (t === 2 && vy < 0) vy *= 1.5; // droplets are thrown higher, since they fall back
-      particles.push({ x, y, vx, vy, life, max: life, size: size * S.psize, col: spriteCol(hue), t });
+      life *= S.plife;
+      particles.push({ x, y, vx, vy, life, max: life, size: size * S.psize, col: spriteCol(hue) });
     }
   }
 
   function burst(n, vel, count) {
-    const g = keyGeo[n], ww = W / WHITES;
+    const g = keyGeo[n], ww = W / whiteCount;
     const cx = (g.x + g.w / 2) * ww, y = H * (1 - S.keys);
     for (let i = 0; i < count; i++) {
       spawn(
@@ -954,39 +1284,56 @@
   }
 
   // ---------- MIDI ----------
-  const dot = document.getElementById('dot'), statusText = document.getElementById('statusText');
-  function setStatus(text, cls) { statusText.textContent = text; dot.className = cls || ''; }
-
   function onMidi(e) {
     const [st, d1, d2] = e.data;
     const cmd = st & 0xf0;
     if (cmd === 0x90 && d2 > 0) noteOn(d1, d2 / 127);
     else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(d1);
   }
-  function hookInputs(access) {
+  const notice = document.getElementById('notice');
+  let noticeTimer;
+  function notify(message) {
+    notice.textContent = message;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => notice.textContent = '', 3600);
+  }
+  const midiBtn = document.getElementById('status');
+  const dot = document.getElementById('dot'), statusText = document.getElementById('statusText');
+  let midiAccess;
+  function hookInputs() {
     const names = [];
-    for (const input of access.inputs.values()) {
+    for (const input of midiAccess.inputs.values()) {
+      if (input.state !== 'connected') continue;
       input.onmidimessage = onMidi;
-      if (input.state === 'connected') names.push(input.name);
+      names.push(input.name || 'MIDI device');
     }
-    if (names.length) setStatus(names.join(', '), 'on');
-    else setStatus('No MIDI device. Plug one in.', '');
+    if (!names.length) {
+      for (const id of held.keys()) if (id < 128) noteOff(id);
+    }
+    statusText.textContent = names.length ? names.join(', ') : 'No MIDI device';
+    dot.className = names.length ? 'on' : '';
+    midiBtn.title = names.length ? 'Connected to ' + names.join(', ') : 'Plug in a MIDI device to start playing';
   }
-  let midiStarted = false;
-  function startMidi() {
-    if (midiStarted) return;
-    if (!navigator.requestMIDIAccess) { setStatus('Web MIDI unsupported. Use Chrome or Edge.', 'err'); return; }
-    midiStarted = true;
-    navigator.requestMIDIAccess().then(access => {
-      hookInputs(access);
-      access.onstatechange = () => hookInputs(access);
-    }).catch(() => {
-      midiStarted = false;
-      setStatus('MIDI blocked. Allow access, then click anywhere.', 'err');
-    });
+  async function startMidi() {
+    if (midiAccess) return notify(midiBtn.title);
+    if (!navigator.requestMIDIAccess) return notify('MIDI needs Chrome or Edge on HTTPS or localhost.');
+    midiBtn.disabled = true;
+    try {
+      midiAccess = await navigator.requestMIDIAccess();
+      hookInputs();
+      if (!midiAccess.inputs.size) notify('Plug in your MIDI device. It will connect automatically.');
+      midiAccess.onstatechange = hookInputs;
+    } catch {
+      statusText.textContent = 'Retry MIDI';
+      dot.className = 'err';
+      notify('MIDI is blocked. Allow MIDI in site settings and try again.');
+    } finally { midiBtn.disabled = false; }
   }
-  startMidi();
-  addEventListener('pointerdown', startMidi);
+  // Reconnect known instruments silently. Ask for permission only on intent.
+  midiBtn.onclick = startMidi;
+  navigator.permissions?.query({ name: 'midi', sysex: false }).then(p => {
+    if (p.state === 'granted' && !midiBtn.disabled && !midiAccess) startMidi();
+  }).catch(() => {});
 
   // ---------- Microphone ----------
   // Pitches heard by the microphone play the visualizer like keys, in the Microphone mode.
@@ -1084,12 +1431,12 @@
       const v = vel * (0.6 + 0.4 * Math.sqrt(k)), level = db + 20 * Math.log10(Math.max(k, 0.01));
       st.floor = Math.min(level, st.floor + 20 * (now - st.seen) / 1000);
       st.seen = now;
-      if (!st.on && now - st.since >= (S.mdetect ? MIC_ON * 1.6 : MIC_ON)) { st.on = true; st.at = now; noteOn(n, v, true); }
-      else if (st.on && level - st.floor > 8 && now - st.at > 150) { st.at = now; st.floor = level; noteOn(n, v, true); }
+      if (!st.on && now - st.since >= (S.mdetect ? MIC_ON * 1.6 : MIC_ON)) { st.on = true; st.at = now; noteOn(n, v, MIC); }
+      else if (st.on && level - st.floor > 8 && now - st.at > 150) { st.at = now; st.floor = level; noteOn(n, v, MIC); }
     }
     for (const [n, st] of mic.notes) {
       if (now - st.seen < (st.on ? MIC_OFF : 1)) continue;
-      if (st.on) noteOff(n, true);
+      if (st.on) noteOff(n, MIC);
       mic.notes.delete(n);
     }
     if (now - mic.shownAt > 120) {
@@ -1100,11 +1447,13 @@
   }
 
   async function startMic() {
-    if (!navigator.mediaDevices?.getUserMedia) return flashLabel(micBtn, 'No microphone');
+    if (!navigator.mediaDevices?.getUserMedia) return notify('Microphone access requires HTTPS or localhost.');
+    micBtn.disabled = micToggle.disabled = true;
+    let stream, ac;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const ac = new AudioContext();
+      ac = new AudioContext();
       await ac.resume();
       const an = ac.createAnalyser();
       an.fftSize = 8192; an.smoothingTimeConstant = 0;
@@ -1117,17 +1466,27 @@
         half: new Float32Array(1024 + maxT + 2), yin: new Float32Array(maxT + 2),
         spec: new Float32Array(an.frequencyBinCount), mag: new Float32Array(an.frequencyBinCount),
         bins: binTable(sr, an.fftSize) });
+      performed = true; intro = false;
       micOn = true;
+      stream.getAudioTracks()[0].onended = stopMic;
+      micToggle.setAttribute('aria-pressed', true);
+      micToggle.title = 'Stop microphone';
       micBtn.textContent = 'Stop microphone';
       hear.textContent = 'Listening…';
       syncRows();
     } catch {
-      flashLabel(micBtn, 'Microphone blocked');
+      stream?.getTracks().forEach(t => t.stop());
+      ac?.close();
+      notify('Microphone unavailable. Check the device and site permissions.');
+    } finally {
+      micBtn.disabled = micToggle.disabled = false;
     }
   }
   function stopMic() {
     micOn = false;
-    for (const [n, st] of mic.notes) if (st.on) noteOff(n, true);
+    micToggle.setAttribute('aria-pressed', false);
+    micToggle.title = 'Start microphone';
+    for (const [n, st] of mic.notes) if (st.on) noteOff(n, MIC);
     mic.notes.clear();
     mic.stream?.getTracks().forEach(t => t.stop());
     mic.ac?.close();
@@ -1144,14 +1503,174 @@
   hear.setAttribute('aria-live', 'polite');
   sections.Microphone.insertBefore(hear, sections.Microphone.children[1]);
   sections.Microphone.insertBefore(micPair, hear);
-  micBtn.onclick = () => micOn ? stopMic() : startMic();
+  const micToggle = document.getElementById('micToggle');
+  micToggle.onclick = micBtn.onclick = () => micOn ? stopMic() : startMic();
 
-  // ---------- Pointer play (for testing without a device) ----------
-  const pointerNotes = new Map();
+  // ---------- Local piano ----------
+  // Only direct on-screen / computer input and the demo make sound. MIDI
+  // instruments already have their own sound, and the mic must not feed back.
+  const volume = document.getElementById('volume'), mute = document.getElementById('mute');
+  let piano, output, lastVolume = 65;
+  function setVolume(v) {
+    volume.value = v;
+    if (v) lastVolume = v;
+    fillRange(volume);
+    mute.classList.toggle('muted', !v);
+    mute.title = v ? 'Mute piano' : 'Unmute piano';
+    mute.setAttribute('aria-label', mute.title);
+    if (output) output.gain.setTargetAtTime(v / 100, piano.currentTime, .014);
+  }
+  setVolume(+volume.value);
+  volume.oninput = () => setVolume(+volume.value);
+  mute.onclick = () => setVolume(+volume.value ? 0 : lastVolume);
+
+  const timbres = [];
+  function preparePiano() {
+    if (!window.AudioContext) return;
+    if (!piano) {
+      piano = new AudioContext();
+      output = piano.createGain();
+      output.gain.value = +volume.value / 100;
+      output.connect(piano.destination);
+      // Slightly detuned strings with an initial, faster-decaying hammer sound.
+      for (const harmonics of [[0, 1, .42, .19, .06, .035], [0, .6, .35, .25, .28, .11, .07, .04, .03]]) {
+        timbres.push(piano.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics)));
+      }
+    }
+    if (piano.state === 'suspended') piano.resume().catch(() => notify('Could not start piano audio.'));
+  }
+  function soundNote(note, velocity, start = piano?.currentTime) {
+    if (!piano) return () => {};
+    const voice = piano.createGain();
+    voice.connect(output);
+    const strings = timbres.map((wave, i) => {
+      const osc = piano.createOscillator(), env = piano.createGain();
+      osc.frequency.value = 440 * 2 ** ((note - 69) / 12);
+      osc.detune.value = i ? 3 : -1;
+      osc.setPeriodicWave(wave);
+      const level = .16 * velocity * (i ? velocity : 1);
+      env.gain.setValueAtTime(0, start);
+      env.gain.linearRampToValueAtTime(level, start + .006);
+      env.gain.setTargetAtTime(0, start + .009, (i ? .22 : 1.55) * 2 ** ((60 - note) / 38));
+      osc.connect(env).connect(voice);
+      osc.start(start);
+      return osc;
+    });
+    return (end = piano.currentTime) => {
+      voice.gain.cancelScheduledValues(end);
+      if (end <= start) voice.gain.setValueAtTime(0, end);
+      else voice.gain.setTargetAtTime(0, end, .07);
+      for (const osc of strings) osc.stop(end + .5);
+    };
+  }
+
+  // An eight-bar étude. Book sound on the audio clock just ahead of the
+  // screen, so the arpeggios keep time even when a frame takes longer.
+  const score = [
+    [[36,43,51,55,60,55,51,43], [75,79,82,79]],
+    [[32,39,48,51,55,51,48,39], [80,79,75,72]],
+    [[41,48,56,60,63,60,56,48], [77,80,84,87]],
+    [[31,38,47,50,55,50,47,38], [86,83,79,74]],
+    [[39,46,55,58,63,58,55,46], [79,82,87,86]],
+    [[32,39,48,51,55,51,48,39], [84,80,79,75]],
+    [[31,38,47,53,56,53,47,38], [77,80,74,71]],
+    [[36,43,51,55,60,55,51,43], [72,75,79,84]],
+  ];
+  const demoBtn = document.getElementById('demo'), playIcon = demoBtn.querySelector('path');
+  const playPath = playIcon.getAttribute('d');
+  let demo = null;
+  function showDemoState() {
+    demoBtn.querySelector('span').textContent = demo ? 'Stop demo' : 'Play demo';
+    playIcon.setAttribute('d', demo ? 'M5 5h14v14H5z' : playPath);
+  }
+  function stopDemo() {
+    if (!demo) return;
+    clearInterval(demo.timer);
+    for (const event of demo.queue) {
+      event.release();
+      if (event.played) noteOff(event.note, DEMO);
+    }
+    demo = null;
+    showDemoState();
+  }
+  const pianoTime = () => piano?.currentTime ?? performance.now() / 1000;
+  function bookDemo() {
+    const now = pianoTime();
+    // Skip missed beats after a long interruption instead of replaying a burst.
+    if (demo.next < now - demo.beat) demo.next = now;
+    while (demo.next < now + .12) {
+      const step = demo.index % 8;
+      const [left, right] = score[Math.floor(demo.index / 8) % score.length];
+      const add = (note, beats, velocity) => {
+        const start = demo.next, end = start + beats * demo.beat;
+        const release = soundNote(note, velocity, start);
+        release(end);
+        demo.queue.push({ note, velocity, start, end, release });
+      };
+      add(left[step], step ? 1.7 : 3.8, step ? .49 : .69);
+      if (!(step % 2)) add(right[step / 2], 1.95, step ? .73 : .84);
+      demo.index++;
+      demo.next += demo.beat;
+    }
+    for (const event of demo.queue) {
+      if (event.start > now) break;
+      if (!event.played) {
+        noteOn(event.note, event.velocity, DEMO);
+        event.played = true;
+      }
+      if (event.end <= now) {
+        noteOff(event.note, DEMO);
+        event.done = true;
+      }
+    }
+    demo.queue = demo.queue.filter(e => !e.done);
+  }
+  demoBtn.onclick = () => {
+    if (demo) return stopDemo();
+    preparePiano();
+    demo = { next: pianoTime() + .05, index: 0, beat: 30 / S.ctempo, queue: [] };
+    demo.timer = setInterval(bookDemo, 16);
+    bookDemo();
+    showDemoState();
+  };
+
+  // Multiple fingers or a computer key can hold the same note together.
+  const manual = new Map();
+  function playKey(id, n) {
+    if (manual.get(id)?.note === n) return;
+    releaseKey(id);
+    if (n == null) return;
+    preparePiano();
+    noteOn(n, .8, LOCAL);
+    manual.set(id, { note: n, release: soundNote(n, .8) });
+  }
+  function releaseKey(id) {
+    const key = manual.get(id);
+    if (!key) return;
+    key.release();
+    manual.delete(id);
+    for (const other of manual.values()) if (other.note === key.note) return;
+    noteOff(key.note, LOCAL);
+  }
+  function toggleTyping() {
+    intro = false;
+    typing = !typing;
+    typingBtn.setAttribute('aria-pressed', typing);
+    layoutKeys();
+    if (typing && smallScreen.matches) notify('Two octaves · Tap the keyboard icon again to see all 88 keys.');
+    else if (typing) notify('Play A to K for one octave. W, E, T, Y and U play black keys. Z / X shift octaves. Esc exits.');
+    else for (const id of manual.keys()) if (typeof id === 'string') releaseKey(id);
+  }
+  typingBtn.onclick = toggleTyping;
+  addEventListener('keyup', e => releaseKey(e.code));
+  addEventListener('blur', () => { for (const id of manual.keys()) releaseKey(id); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) stopDemo(); });
+
+  // ---------- Pointer play ----------
   function noteAt(px, py) {
     const kh = H * S.keys, top = H - kh;
-    if (py < top) return null;
-    const u = px / (W / WHITES);
+    if (py < top || py >= H) return null;
+    const u = px / (W / whiteCount);
     if (py < top + kh * 0.63) {
       for (let n = LOW; n <= HIGH; n++) {
         const g = keyGeo[n];
@@ -1166,14 +1685,16 @@
   }
   canvas.addEventListener('pointerdown', e => {
     const n = noteAt(e.clientX, e.clientY);
-    if (n != null) { pointerNotes.set(e.pointerId, n); noteOn(n, 0.8); canvas.setPointerCapture(e.pointerId); }
+    if (n == null || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    playKey(e.pointerId, n);
   });
-  const pointerUp = e => {
-    const n = pointerNotes.get(e.pointerId);
-    if (n != null) { noteOff(n); pointerNotes.delete(e.pointerId); }
-  };
-  canvas.addEventListener('pointerup', pointerUp);
-  canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('pointermove', e => {
+    if (canvas.hasPointerCapture(e.pointerId)) playKey(e.pointerId, noteAt(e.clientX, e.clientY));
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(type, e => releaseKey(e.pointerId));
+  }
 
   // ---------- Sacred geometry backdrop ----------
   const TAU = Math.PI * 2, GOLDEN = Math.PI * (3 - Math.sqrt(5));
@@ -1217,18 +1738,6 @@
   const polar = (a, r = 1) => [Math.cos(a) * r, Math.sin(a) * r];
   const chain = pts => pts.slice(1).map((p, i) => [...pts[i], ...p]); // a polyline as separate lines
 
-  // Spirograph: a pen on a small wheel rolling inside a big one. The wheel is p/q the size of
-  // the ring, which gives q lobes after p turns; pen is how far out along the spoke the pen sits.
-  const SPIRO = [[3, 1, 1], [5, 2, 1], [4, 1, 0.6], [7, 3, 1], [6, 1, 1.5], [8, 3, 0.8], [9, 4, 1], [10, 3, 1.4], [12, 5, 0.9], [15, 7, 1]];
-  function spiro(q, p, pen) {
-    const r = p / q, d = r * pen, k = 1 / (1 - r + d), w = (1 - r) / r, steps = p * 96, pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const a = TAU * p * i / steps;
-      pts.push([((1 - r) * Math.cos(a) + d * Math.cos(w * a)) * k, ((1 - r) * Math.sin(a) - d * Math.sin(w * a)) * k]);
-    }
-    return chain(pts);
-  }
-
   // Circle of fifths: the twelve notes on a ring, each a fifth from its neighbours, C at the top.
   // Complexity adds the figures that join every k-th note: the twelve-sided ring itself, the four
   // augmented triads, the three diminished sevenths, the two whole-tone scales, the chromatic star
@@ -1241,153 +1750,520 @@
     return { lines, circles: [[0, 0, 1], ...disc(pts, 0.035)] };
   }
 
-  // Platonic solids: wireframes turning in space, nested one inside the next. Being solid, they
-  // are projected afresh every frame instead of being drawn once.
-  const SOLIDS = (() => {
-    const spins = v => [v, [v[1], v[2], v[0]], [v[2], v[0], v[1]]];
-    // every rotation of the coordinates with every choice of signs
-    const all = seeds => {
-      const seen = new Map();
-      for (const seed of seeds) for (const v of spins(seed)) for (let m = 0; m < 8; m++) {
-        const p = v.map((x, k) => (m >> k & 1 ? -x : x) + 0);
-        seen.set(p.map(x => Math.round(x * 1e4)).join(), p);
-      }
-      return [...seen.values()];
-    };
-    return [
-      [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]],  // tetrahedron
-      all([[1, 1, 1]]),                                     // cube
-      all([[1, 0, 0]]),                                     // octahedron
-      all([[1, 1, 1], [0, 1 / PHI, PHI]]),                  // dodecahedron
-      all([[0, 1, PHI]]),                                   // icosahedron
-    ].map(raw => {
-      const len = Math.hypot(...raw[0]), verts = raw.map(p => p.map(x => x / len));
-      const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-      let near = Infinity;
-      for (const a of verts) for (const b of verts) if (a !== b) near = Math.min(near, gap(a, b));
-      const edges = []; // the edges join each corner to its nearest neighbours
-      verts.forEach((a, i) => verts.forEach((b, j) => { if (j > i && gap(a, b) < near * 1.01) edges.push([i, j]); }));
-      return { verts, edges };
+  // A ribbon follows a (2, q) torus knot. Odd q closes it as one continuous
+  // loop. The same strands carry the coloured threads in Wireframe.
+  function fluxKnot(t) {
+    const q = t < .45 ? 3 : t < .8 ? 5 : 7;
+    const n = q * 72, rails = 12, width = .163 - .045 * t;
+    const nodes = [], adj = [], rim = [], orbits = [];
+    const sections = Array.from({ length: n }, (_, i) => {
+      const a = i * TAU / n, x = Math.cos(2 * a), y = Math.sin(2 * a);
+      const c = Math.cos(q * a), s = Math.sin(q * a), r = .59 + .29 * c;
+      // The surface normal and its perpendicular in the plane of the cross section.
+      const length = Math.hypot(2 * r, q * .29), u = 2 * r / length, v = q * .29 / length;
+      return { a, x: r * x, y: r * y, z: .29 * s,
+        nx: x * c, ny: y * c, nz: s,
+        bx: u * x * s - v * y, by: u * y * s + v * x, bz: -u * c };
     });
-  })();
-  // Outside to inside: one solid alone, then pairs that mirror each other, up to all five in Kepler's order
-  const NESTS = [[0], [1], [2], [3], [4], [1, 2], [3, 4], [4, 3, 1], [3, 4, 1, 2], [1, 0, 3, 4, 2]];
-  function solids(nest) {
-    const parts = nest.map(k => ({ ...SOLIDS[k], items: SOLIDS[k].edges.map(() => ({})), nodes: [] }));
+    for (let j = 0; j < rails; j++) {
+      const strand = [];
+      for (let i = 0; i < n; i++) {
+        const k = nodes.length, neighbors = [j * n + (i + 1) % n, j * n + (i + n - 1) % n];
+        if (i % 6 === 0) {
+          if (j) neighbors.push(k - n);
+          if (j < rails - 1) neighbors.push(k + n);
+        }
+        adj.push(neighbors);
+        if (i % 72 < 6 && (j === 0 || j === rails - 1)) rim.push(k);
+        nodes.push([0, 0]);
+        strand.push({});
+      }
+      orbits.push(strand);
+    }
+    const step = 12;
+    const bands = Array.from({ length: n / step }, (_, i) => ({ start: i * step }));
     return {
-      // One wire graph per solid; its corners move, so update refills nodes every frame
-      graphs: parts.map(sd => {
-        const adj = sd.verts.map(() => []);
-        for (const [a, b] of sd.edges) { adj[a].push(b); adj[b].push(a); }
-        return { nodes: sd.nodes, adj, rim: sd.verts.map((_, k) => k) };
-      }),
-      layers: nest.length, scale: 0.6, sym: 6, paths: [],
-      count: parts.reduce((n, s) => n + s.edges.length, 0),
-      layerOrbits: parts.map(s => s.items.map(it => [it])),
-      update(T) {
-        parts.forEach((sd, i) => {
-          const ay = T * 0.3 * (i % 2 ? -1 : 1) + i * 1.3, ax = 0.45 + 0.3 * Math.sin(T * 0.11 + i);
-          const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
-          const pts = sd.verts.map(([x, y, z]) => {
-            const x1 = x * cy + z * sy, z1 = z * cy - x * sy, y1 = y * cx - z1 * sx, z2 = z1 * cx + y * sx;
-            const k = 3.2 / (3.2 - z2) * 0.76; // nearer corners loom larger
-            return [x1 * k, y1 * k];
-          });
-          pts.forEach((p, k) => sd.nodes[k] = p);
-          const path = this.paths[i] = new Path2D();
-          sd.edges.forEach(([a, b], j) => {
-            const [x0, y0] = pts[a], [x1, y1] = pts[b], it = sd.items[j];
-            path.moveTo(x0, y0); path.lineTo(x1, y1);
-            it.x = x0; it.y = y0; it.dx = x1 - x0; it.dy = y1 - y0;
-          });
-        });
+      layers: 1, sym: q, scale: 1, count: 810, graphs: [{ nodes, adj, rim }], layerOrbits: [orbits],
+      update(time) {
+        const tilt = .42 * Math.sin(time * .59 + .35), co = Math.cos(tilt), si = Math.sin(tilt);
+        for (let i = 0; i < n; i++) {
+          const p = sections[i], twist = (q + 1) * p.a - time * .78;
+          const x = Math.cos(twist), y = Math.sin(twist);
+          p.depth = p.z * co + p.y * si;
+          for (let j = 0; j < rails; j++) {
+            const f = 2 * j / (rails - 1) - 1, bow = .42 * (1 - f * f);
+            const u = width * (x * f - y * bow), v = width * (y * f + x * bow);
+            const ay = p.y + p.ny * u + p.by * v, az = p.z + p.nz * u + p.bz * v;
+            const zoom = 3.2 / (3.35 - az * co - ay * si);
+            const pt = nodes[j * n + i];
+            pt[0] = zoom * (p.x + p.nx * u + p.bx * v);
+            pt[1] = zoom * (ay * co - az * si);
+          }
+        }
+        // Only rebuild the path or animated stroke positions if that mode is in use.
+        if (!uses(2) && !S.greveal) return;
+        const path = this.path = new Path2D();
+        for (let j = 0; j < rails; j++) {
+          path.moveTo(...nodes[j * n]);
+          for (let i = 0; i < n; i++) {
+            const a = nodes[j * n + i], b = nodes[j * n + (i + 1) % n], it = orbits[j][i];
+            path.lineTo(...b);
+            it.x = a[0]; it.y = a[1]; it.dx = b[0] - a[0]; it.dy = b[1] - a[1];
+          }
+        }
+      },
+      animate(time, color, weight) {
+        // Draw back to front so the folds pass over and under one another.
+        bands.sort((a, b) => sections[a.start + step / 2].depth - sections[b.start + step / 2].depth);
+        const base = ctx.globalAlpha;
+        const gradient = light => {
+          const x = .82 * Math.cos(time * .32 + .6), y = .82 * Math.sin(time * .32 + .6);
+          const g = ctx.createLinearGradient(-x, -y, x, y);
+          for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, color(i / 8, light));
+          return g;
+        };
+        const shade = gradient(21), silk = gradient(56), shine = gradient(82);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        for (const { start } of bands) {
+          const p = sections[start + step / 2], light = .66 + p.depth * .68;
+          const trace = (j, dir) => {
+            for (let i = 0; i <= step; i++) ctx.lineTo(...nodes[j * n + (start + (dir > 0 ? i : step - i)) % n]);
+          };
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = base;
+          ctx.beginPath(); trace(0, 1);
+          for (let j = 1; j < rails; j++) ctx.lineTo(...nodes[j * n + (start + step) % n]);
+          trace(rails - 1, -1);
+          for (let j = rails - 2; j >= 0; j--) ctx.lineTo(...nodes[j * n + start]);
+          ctx.fillStyle = shade; ctx.fill();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.beginPath();
+          for (let j = 0; j < rails; j++) {
+            ctx.moveTo(...nodes[j * n + start]); trace(j, 1);
+          }
+          ctx.strokeStyle = silk;
+          ctx.globalAlpha = base * light * .78; ctx.lineWidth = weight; ctx.stroke();
+          ctx.beginPath(); trace(0, 1);
+          ctx.moveTo(...nodes[(rails - 1) * n + start]); trace(rails - 1, 1);
+          ctx.globalAlpha = base * light * .2; ctx.lineWidth = weight * 6; ctx.stroke();
+          ctx.globalAlpha = Math.min(1, base * light); ctx.lineWidth = weight * 1.4;
+          ctx.strokeStyle = shine; ctx.stroke();
+        }
+        // Light runs along individual strands, with a short trail behind each head.
+        for (let j = 0; j < rails; j++) {
+          const at = ((time * (.06 + j * .002) + j * PHI) % 1 + 1) % 1 * n;
+          const i = Math.floor(at), a = nodes[j * n + i], b = nodes[j * n + (i + 1) % n];
+          const x = a[0] + (b[0] - a[0]) * (at - i), y = a[1] + (b[1] - a[1]) * (at - i);
+          ctx.beginPath(); ctx.moveTo(x, y);
+          for (let k = 0; k <= 7; k++) ctx.lineTo(...nodes[j * n + (i + n - k) % n]);
+          ctx.globalAlpha = base * .67; ctx.lineWidth = weight * 1.3; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, 2.2 * weight, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill();
+          ctx.lineWidth = 6 * weight; ctx.globalAlpha = base * .18; ctx.stroke();
+        }
       },
     };
   }
 
-  // Penrose tiling: thick and thin rhombs that fill the plane with fivefold symmetry and never
-  // repeat. Ten triangles around the centre are each cut into smaller ones, over and over.
-  const PENROSE = [[2, 1], [3, 1.3], [3, 1], [4, 1.4], [4, 1.15], [4, 1], [5, 1.4], [5, 1.15], [5, 1], [6, 1.3]];
-  function penrose(cuts, zoom) {
-    const mix = (P, Q) => [P[0] + (Q[0] - P[0]) / PHI, P[1] + (Q[1] - P[1]) / PHI];
-    let tris = [];
-    for (let i = 0; i < 10; i++) {
-      const B = polar((2 * i - 1) * Math.PI / 10), C = polar((2 * i + 1) * Math.PI / 10);
-      tris.push(i % 2 ? [0, [0, 0], B, C] : [0, [0, 0], C, B]);
-    }
-    for (let c = 0; c < cuts; c++) tris = tris.flatMap(([thick, A, B, C]) => {
-      if (!thick) { const P = mix(A, B); return [[0, C, P, B], [1, P, C, A]]; }
-      const Q = mix(B, A), R = mix(B, C);
-      return [[1, R, C, A], [1, Q, R, B], [0, R, Q, A]];
-    });
-    // Two triangles make a rhomb; the side they share is left out. Neighbours share the rest.
-    const edges = new Map(), id = P => Math.round(P[0] * 1e4) + ',' + Math.round(P[1] * 1e4);
-    for (const [, A, B, C] of tris) for (const P of [B, C]) {
-      // A zoomed tiling is trimmed to a disc. Both halves of a rhomb share its middle, so they stay or go together.
-      if (Math.hypot(B[0] + C[0], B[1] + C[1]) / 2 * zoom > 0.94) continue;
-      const a = id(A), b = id(P);
-      edges.set(a < b ? a + ':' + b : b + ':' + a, [A[0] * zoom, A[1] * zoom, P[0] * zoom, P[1] * zoom]);
-    }
-    return [...edges.values()];
-  }
-
-  // Girih star: an Islamic star pattern made the way Hankin described. Tile the plane with
-  // octagons and squares, then from the middle of every tile edge send two lines inward at a set
-  // angle until they meet their neighbours. The tiles are never drawn, only the stars they leave.
-  const GIRIH = [[1, 60], [1, 72], [2, 50], [2, 60], [2, 72], [3, 50], [3, 67.5], [3, 76], [4, 60], [4, 72]];
-  function girih(n, degrees) {
-    const tan = Math.tan(degrees * Math.PI / 180), lines = [], inside = (q, k) => Math.hypot(q, k) <= n + 0.5;
-    let far = 0; // the patch of tiles is scaled to fill the unit circle
-    for (let q = 0; q <= n; q++) for (let k = 0; k <= n; k++) if (inside(q, k)) far = Math.max(far, Math.hypot(q, k));
-    const g = 1 / (far + 0.54);
-    const tile = (cx, cy, sides, apothem, a0) => {
-      const h = Math.PI / sides, t = apothem / (Math.cos(h) + Math.sin(h) * tan);
-      for (let i = 0; i < sides; i++) {
-        const a = a0 + i * 2 * h;
-        const P = [cx + Math.cos(a + h) * t, cy + Math.sin(a + h) * t];
-        lines.push([cx + Math.cos(a) * apothem, cy + Math.sin(a) * apothem, ...P],
-          [cx + Math.cos(a + 2 * h) * apothem, cy + Math.sin(a + 2 * h) * apothem, ...P]);
-      }
+  // Cut one bay of a rose window into panes. Each counter-rotating ring
+  // repeats the same tracery, with the outlines doubling as wire paths.
+  function cathedral(t) {
+    const sym = 2 * lerp(3, 9, t), lines = [], panes = [];
+    const circles = [.465, .494, .95, .985, 1.035].map(r => [0, 0, r]);
+    const pane = (tint, ...pts) => {
+      lines.push(...chain([...pts, pts[0]]));
+      panes.push({ tint, pts });
     };
-    for (let q = -n - 1; q <= n; q++) for (let k = -n - 1; k <= n; k++) {
-      if (inside(q, k)) tile(q * g, k * g, 8, g / 2, 0);
-      if (inside(q + 0.5, k + 0.5)) tile((q + 0.5) * g, (k + 0.5) * g, 4, g * (Math.SQRT1_2 - 0.5), Math.PI / 4);
+    for (let i = 0; i < sym; i++) {
+      const point = (r, u = 0) => polar(TAU * (i + u / 2) / sym, r);
+      const base = point(.5), tip = point(.95), gem = point(.72);
+      const tone = i % 2 ? .24 : .76;
+      for (const s of [-1, 1]) {
+        const knee = point(.63, s * .58), hip = point(.75, s * .62), arch = point(.865, s * .34);
+        pane(tone, base, knee, gem);
+        pane(1 - tone, gem, knee, hip);
+        pane(tone + .19 * s, gem, hip, arch);
+        pane(tone - .19 * s, gem, arch, tip);
+        pane(.48, base, point(.53, s), knee);
+        pane(.36, tip, arch, point(.91, s));
+        pane(i % 2, hip, point(.69, s), point(.91, s), arch);
+        pane(.52, tip, point(.98, s * .5), point(1.035));
+      }
+      pane(.15, point(.64), point(.72, .25), point(.8), point(.72, -.25));
+      pane(.88, point(.83, 1), point(.95, .69), point(1.018, 1), point(.95, 1.31));
+      circles.push([...gem, .029], [...point(.61, 1), .051]);
     }
-    return lines;
+    return {
+      layers: 4, scale: .467, sym, lines, circles, count: 810,
+      paint(c, color, weight, pos) {
+        c.globalCompositeOperation = 'source-over';
+        c.lineJoin = 'round';
+        for (const { tint, pts } of panes) {
+          const fill = c.createLinearGradient(...pts[0], ...pts[2]);
+          const h = Math.abs(tint - pos * .65);
+          fill.addColorStop(0, color(h, 19));
+          fill.addColorStop(.72, color(h, 51));
+          fill.addColorStop(1, color(h + .1, 76));
+          c.fillStyle = fill;
+          c.beginPath();
+          for (const p of pts) c.lineTo(...p);
+          c.closePath(); c.fill();
+          c.strokeStyle = '#090619'; c.lineWidth = weight * 2.9;
+          c.stroke();
+          c.strokeStyle = color(.96, 88, .75); c.lineWidth = weight * .65;
+          c.stroke();
+        }
+        for (const [x, y, r] of circles) {
+          c.beginPath(); c.arc(x, y, r, 0, TAU);
+          if (r < .1) {
+            const jewel = c.createRadialGradient(x, y, 0, x, y, r);
+            jewel.addColorStop(0, color(.98, 96));
+            jewel.addColorStop(.4, color(.82, 59));
+            jewel.addColorStop(1, color(.29, 16));
+            c.fillStyle = jewel; c.fill();
+          }
+          c.strokeStyle = color(.96, 84); c.lineWidth = weight * 1.05;
+          c.stroke();
+        }
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = color(.53, 68, .21); c.lineWidth = weight * 5;
+        c.stroke(this.path);
+        if (pos === 1) {
+          c.beginPath(); c.arc(0, 0, .45, 0, TAU); c.fillStyle = color(.95, 85); c.fill();
+        }
+      },
+    };
   }
 
-  // Sunflower: seeds a golden angle apart, joined along the two families of spirals the eye picks out
-  function sunflower(t) {
-    const N = lerp(50, 420, t), [f1, f2] = N < 130 ? [8, 13] : N < 330 ? [13, 21] : [21, 34];
-    const at = i => polar(i * GOLDEN, Math.sqrt((i + 0.5) / N) * 0.97), lines = [];
-    for (let i = 0; i < N; i++) for (const f of t < 0.25 ? [] : t < 0.6 ? [f1] : [f1, f2])
-      if (i + f < N) lines.push([...at(i), ...at(i + f)]);
-    return { lines, circles: Array.from({ length: N }, (_, i) => [...at(i), 0.42 / Math.sqrt(N)]) };
+  // The near edge of each orbit sweeps across the dark core. The far edge
+  // bends over it. Both the animated traces and the wire graph use this curve.
+  function eclipse(t) {
+    const orbit = (u, a) => {
+      const r = .61 + u * 1.18, x = r * Math.cos(a), y = Math.sin(a);
+      const lift = y < 0 ? (.49 + .13 * u) * Math.exp(-x * x / (.34 + .16 * u)) : 0;
+      return [x, y * (.135 * r + lift)];
+    };
+    const lines = [], circles = [[0, 0, .5], [0, 0, .56], [0, 0, .96]];
+    const bands = lerp(4, 12, t);
+    for (let j = 0; j <= bands; j++) {
+      const pts = Array.from({ length: 129 }, (_, i) => orbit(j / bands, i * TAU / 128));
+      lines.push(...chain(pts));
+    }
+    return {
+      lines, circles, layers: 1, scale: 1, sym: 4, fine: true, count: 700, aspect: 1.72, core: .5,
+      rotation: time => -.18 + .16 * Math.sin(time * .27),
+      paint(c, color, weight) {
+        // A hot, narrow rim with a much wider corona.
+        const halo = c.createRadialGradient(0, 0, 0, 0, 0, 1.08);
+        for (const [r, p, l, opacity] of [[0,0,1,1],[.443,0,2,1],[.46,.78,35,.6],[.465,.88,92,1],
+          [.473,.67,50,.6],[.54,.38,46,.22],[.78,.18,40,.08],[1,0,35,0]]) {
+          halo.addColorStop(r, color(p, l, opacity));
+        }
+        c.fillStyle = halo;
+        c.fillRect(-1.08, -1.08, 2.16, 2.16);
+        const stroke = (width, ink) => {
+          c.lineWidth = weight * width; c.strokeStyle = ink; c.stroke();
+        };
+        for (let j = 0; j < 14 * bands; j++) {
+          const u = noise(j, 8), a = noise(j, 9) * TAU;
+          c.beginPath();
+          c.arc(0, 0, .5 + .49 * u ** 2.8, a, a + .02 + noise(7, j) * 2);
+          stroke(.45 + noise(j, 3), color(1 - u, 75, .6 - .53 * u));
+        }
+        // Long exposures of the disk, brightest where the near and far rims meet.
+        for (let j = 0; j < bands * 16; j++) {
+          const u = noise(j, 4), start = noise(3, j) * TAU;
+          const span = .12 + noise(j, 2) * 4;
+          c.beginPath();
+          for (let k = 0; k <= 100; k++) c.lineTo(...orbit(u, start + span * k / 100));
+          stroke(.4 + noise(j, 5), color(1 - u, 67, .18 + .4 * (1 - u)));
+          stroke(7, color(.85 - .7 * u, 48, .03));
+        }
+        c.beginPath();
+        c.arc(0, 0, .962, 0, TAU);
+        c.setLineDash([.003, .021]);
+        stroke(1.35, color(.72, 76, .85));
+      },
+      animate(time, color, weight) {
+        // Streaks orbit faster toward the core.
+        for (let j = 0; j < bands * 2; j++) {
+          const u = (j + .5) / (bands * 2);
+          const a = j * GOLDEN + time * 2 / (.8 + u);
+          ctx.beginPath();
+          for (let k = 0; k < 16; k++) ctx.lineTo(...orbit(u, a - k * .012));
+          ctx.lineWidth = 1.3 * weight;
+          ctx.strokeStyle = color(1 - u, 84, .72);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(...orbit(u, a), 1.9 * weight, 0, TAU);
+          ctx.fillStyle = color(1 - u, 92); ctx.fill();
+        }
+      },
+    };
+  }
+
+  // Inclined orbits share the same projected tracks with the wire graph.
+  function orrery(t) {
+    const count = lerp(4, 10, t), lines = [];
+    const circles = [.105, .18, .84, .92, .945, 1].map(r => [0, 0, r]);
+    const tracks = Array.from({ length: count }, (_, i) => {
+      const angle = i * GOLDEN, r = .84 - .45 * i / count;
+      const tilt = .29 + .38 * noise(i, 36);
+      const point = a => {
+        const x = r * Math.cos(a), y = r * tilt * Math.sin(a);
+        return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+      };
+      lines.push(...chain(Array.from({ length: 97 }, (_, j) => point(TAU * j / 96))));
+      return { point, angle, r, tilt };
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = TAU * i / 12;
+      lines.push([...polar(a, .84), ...polar(a, 1)]);
+      circles.push([...polar(a, .945), .034]);
+    }
+    return {
+      layers: 1, scale: 1, sym: 12, count: 820, fine: true, lines, circles,
+      paint(c, color, weight) {
+        c.lineWidth = weight * .85;
+        c.strokeStyle = color(.65, 78, .7); c.stroke(this.path);
+        c.lineWidth = weight * 5; c.strokeStyle = color(.35, 65, .085); c.stroke(this.path);
+        for (const [i, track] of tracks.entries()) {
+          c.beginPath();
+          c.ellipse(0, 0, track.r - .018, track.r * track.tilt, track.angle, 0, TAU);
+          c.setLineDash([.004, .027]); c.lineWidth = weight * 1.6;
+          c.strokeStyle = color(i / count, 65); c.stroke();
+        }
+        c.setLineDash([]);
+        c.beginPath();
+        for (let i = 0; i < 240; i++) {
+          const a = TAU * i / 240;
+          c.moveTo(...polar(a, .912)); c.lineTo(...polar(a, i % 5 ? .895 : .85));
+          if (i % 20 === 0) {
+            c.moveTo(...polar(a, .945)); c.lineTo(...polar(a, 1.04));
+            c.moveTo(...polar(a - .04, 1)); c.lineTo(...polar(a, 1.04)); c.lineTo(...polar(a + .04, 1));
+          }
+        }
+        c.lineWidth = weight; c.strokeStyle = color(.08, 78); c.stroke();
+        const sun = c.createRadialGradient(0, 0, 0, 0, 0, .43);
+        for (const [p, l, a] of [[0,100,1],[.16,85,1],[.22,68,.9],[.26,55,.58],[.55,48,.16],[1,40,0]])
+          sun.addColorStop(p, color(.26, l, a));
+        c.fillStyle = sun; c.fillRect(-.43, -.43, .86, .86);
+        for (let j = 0; j < 48; j++) {
+          const a = TAU * j / 48;
+          c.beginPath(); c.moveTo(...polar(a - .045, .07));
+          c.lineTo(...polar(a, j % 6 === 0 ? .33 : .13 + .085 * noise(j, 7)));
+          c.lineTo(...polar(a + .045, .07)); c.fillStyle = color(.12, 92, .75); c.fill();
+        }
+      },
+      animate(time, color, weight) {
+        for (const [i, track] of tracks.entries()) {
+          const a = i * GOLDEN + time * .55 / track.r ** 1.5;
+          const [x, y] = track.point(a), tint = i / (count - 1);
+          const r = (.046 + .018 * Math.cos(4 * i)) * (1 + .32 * Math.sin(a));
+          const trail = ctx.createLinearGradient(x, y, ...track.point(a - 1));
+          trail.addColorStop(0, color(tint, 91)); trail.addColorStop(1, color(tint, 50, 0));
+          ctx.beginPath();
+          for (let k = 0; k <= 32; k++) ctx.lineTo(...track.point(a - k / 32));
+          ctx.strokeStyle = trail; ctx.lineWidth = weight * 2.4; ctx.stroke();
+          const orb = ctx.createRadialGradient(x - r * .3, y - r * .3, 0, x, y, r * 2.7);
+          for (const [u, l, alpha] of [[0,100,1],[.17,65,1],[.34,14,1],[.37,85,1],[.4,55,.35],[1,48,0]])
+            orb.addColorStop(u, color(tint, l, alpha));
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = orb; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+          ctx.globalCompositeOperation = 'lighter';
+        }
+      },
+    };
+  }
+
+  // Planets weave around two suns on crossing figure-eight tracks. A small
+  // inclination change separates the paths above and below the crossing.
+  function binary(t) {
+    const count = lerp(3, 9, t);
+    const suns = [{ x: -.78, r: .39, tint: 0 }, { x: .78, r: .31, tint: 1 }];
+    const orbit = (a, tilt) => [
+      (1.51 + .12 * tilt) * Math.sin(a),
+      (.61 + .12 * tilt) * Math.sin(2 * a) + .14 * tilt * Math.sin(a),
+    ];
+    const lines = [], circles = [];
+    for (const sun of suns) {
+      for (const scale of [1, 1.16]) circles.push([sun.x, 0, sun.r * scale]);
+      for (let k = 0; k < 12; k++) {
+        const angle = k * TAU / 12;
+        const [x, y] = polar(angle, sun.r);
+        lines.push([sun.x + x, y, sun.x + 1.16 * x, 1.16 * y]);
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const tilt = 2 * i / (count - 1) - 1;
+      lines.push(...chain(Array.from({ length: 161 }, (_, k) => orbit(k * TAU / 160, tilt))));
+    }
+    return {
+      layers: 1, scale: 1, aspect: 1.65, sym: 4, count: 840, fine: true, lines, circles,
+      rotation: time => -.32 + .19 * Math.sin(time * .53),
+      paint(c, color, weight) {
+        const ink = c.createLinearGradient(-1.45, 0, 1.45, 0);
+        for (let j = 0; j <= 8; j++) ink.addColorStop(j / 8, color(j / 8, 63));
+        c.strokeStyle = ink;
+        for (let i = 0; i < count * 12; i++) {
+          const tilt = 2 * noise(i, 84) - 1, start = noise(i, 23) * TAU;
+          c.beginPath();
+          for (let k = 0; k < 130; k++) c.lineTo(...orbit(start + k * .024, tilt));
+          c.lineWidth = weight * (.35 + noise(i, 17));
+          c.globalAlpha = .18 + .25 * noise(i, 35); c.stroke();
+          c.lineWidth = weight * 6; c.globalAlpha = .022; c.stroke();
+        }
+        c.globalAlpha = 1;
+        for (let i = 0; i < 850; i++) {
+          const [x, y] = orbit(TAU * noise(i, 37), 2.6 * noise(i, 32) - 1.3);
+          const size = .002 + .006 * noise(i, 65) ** 4;
+          c.fillStyle = color(x < 0 ? .05 : .95, 80, noise(i, 54));
+          c.fillRect(x, y, size, size);
+        }
+        for (const { x, r, tint } of suns) {
+          c.save(); c.translate(x, 0); c.scale(r, r);
+          // Loops of plasma stand above a turbulent photosphere.
+          for (let i = 0; i < 220; i++) {
+            const a = i * GOLDEN, h = noise(i, x) ** 4;
+            c.beginPath(); c.moveTo(...polar(a, .98));
+            c.quadraticCurveTo(...polar(a + .16, 1.12 + .5 * h), ...polar(a + .25, .98));
+            c.lineWidth = weight / r * .74; c.strokeStyle = color(tint, 68, .08 + .2 * h); c.stroke();
+          }
+          c.drawImage(solarDisc(color, tint), -1, -1, 2, 2);
+          c.beginPath(); c.arc(0, 0, 1, 0, TAU);
+          c.strokeStyle = color(tint, 88); c.lineWidth = weight * 2 / r; c.stroke();
+          c.restore();
+        }
+      },
+      animate(time, color, weight) {
+        for (const { x, r, tint } of suns) {
+          // Bass and treble energize their own corona.
+          const half = BANDS / 2;
+          const activity = Math.max(...live.lv.subarray(tint * half, (tint + 1) * half)) * S.greact;
+          const size = r * (2.3 + .55 * activity);
+          const glow = ctx.createRadialGradient(x, 0, 0, x, 0, size);
+          glow.addColorStop(0, color(tint, 60, .05));
+          glow.addColorStop(r / size, color(tint, 57, .54 + .36 * activity));
+          glow.addColorStop(1, color(tint, 45, 0));
+          ctx.fillStyle = glow; ctx.fillRect(x - size, -size, size * 2, size * 2);
+        }
+        for (let i = 0; i < count; i++) {
+          const tilt = 2 * i / (count - 1) - 1;
+          const a = i * GOLDEN + time * (1 - .29 * tilt);
+          const [x, y] = orbit(a, tilt), tint = .5 + x * .3;
+          const r = .031 + .048 * noise(i, 8) + .013 * Math.cos(a);
+          ctx.beginPath();
+          for (let k = 0; k <= 36; k++) ctx.lineTo(...orbit(a - k * .011, tilt));
+          const tail = ctx.createLinearGradient(x, y, ...orbit(a - .4, tilt));
+          tail.addColorStop(0, color(tint, 93)); tail.addColorStop(1, color(tint, 64, 0));
+          ctx.strokeStyle = tail; ctx.lineWidth = weight * 2; ctx.stroke();
+          // The lit limb faces the closer sun.
+          const light = Math.atan2(-y, (x < 0 ? -.78 : .78) - x);
+          const sphere = ctx.createRadialGradient(x + r * .63 * Math.cos(light), y + r * .63 * Math.sin(light), 0, x, y, r);
+          sphere.addColorStop(0, color(tint, 97)); sphere.addColorStop(.4, color(tint, 60));
+          sphere.addColorStop(.88, color(tint, 8)); sphere.addColorStop(1, color(tint, 45));
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+          ctx.fillStyle = sphere; ctx.fill();
+          ctx.strokeStyle = color(tint, 86); ctx.lineWidth = weight; ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+        }
+      },
+    };
+  }
+
+  // Store light levels once. A 256-colour ramp retints the surface as the
+  // harmony changes, without regenerating its noise for every chord.
+  const solarMaps = [], discCanvas = document.createElement('canvas');
+  discCanvas.width = discCanvas.height = 320;
+  function solarDisc(color, tint) {
+    const n = discCanvas.width;
+    const c = discCanvas.getContext('2d', { willReadFrequently: true });
+    if (!solarMaps[tint]) {
+      const map = solarMaps[tint] = new Uint8Array(n * n);
+      for (let i = 0; i < map.length; i++) {
+        const x = (i % n + .5) * 2 / n - 1, y = (Math.floor(i / n) + .5) * 2 / n - 1;
+        const d = x * x + y * y;
+        if (d > 1) continue;
+        const z = Math.sqrt(1 - d), u = 4 * x + z + tint * 8, v = 4 * y + z;
+        const warp = cloudNoise(u, v);
+        const gas = Math.abs(cloudNoise(1.4 * u + warp, 1.4 * v - warp));
+        const limb = 1 - z;
+        map[i] = Math.max(1, Math.min(255, 45 + gas * 177 + warp * 60 + limb ** 3 * 148 + (tint ? -x : x) * 34));
+      }
+    }
+    for (let i = 1; i < 256; i++) {
+      c.fillStyle = color(tint, i * .37); c.fillRect(i, 0, 1, 1);
+    }
+    const palette = new Uint32Array(c.getImageData(0, 0, 256, 1).data.buffer);
+    const pixels = c.createImageData(n, n), data = new Uint32Array(pixels.data.buffer);
+    const map = solarMaps[tint];
+    for (let i = 0; i < data.length; i++) data[i] = palette[map[i]];
+    c.putImageData(pixels, 0, 0);
+    return discCanvas;
+  }
+
+  // A rosette of elliptical loops. The centre line of each petal is also the
+  // path for Wireframe and When played. The extra fine contours are for the halo.
+  function resonance(t) {
+    const sym = lerp(7, 18, t), path = new Path2D(), loops = new Path2D(), dots = new Path2D();
+    const lace = new Path2D(), stars = new Path2D(), lines = [];
+    for (let i = 0; i < sym; i++) {
+      const a = i * TAU / sym, [x, y] = polar(a, .5);
+      const point = polar(a + Math.PI / sym, 1.045);
+      for (const sign of [-1, 1]) {
+        lace.moveTo(...point);
+        lace.lineTo(...polar(a + Math.PI / sym + sign * TAU * 4 / sym, .51));
+        lace.moveTo(...point);
+        lace.lineTo(...polar(a + Math.PI / sym + sign * TAU * 2 / sym, .83));
+      }
+      for (let j = 0; j < 32; j++) {
+        const angle = a + j / 32 * TAU / sym;
+        const [u, v] = polar(angle, 1.045);
+        const r = j === 16 ? .0065 : j % 4 ? .0015 : .0035;
+        stars.moveTo(u + r, v); stars.arc(u, v, r, 0, TAU);
+      }
+      const petal = (p, angle, ry) => {
+        p.moveTo(x + .5 * Math.cos(angle), y + .5 * Math.sin(angle));
+        p.ellipse(x, y, .5, ry, angle, 0, TAU);
+      };
+      petal(path, a, .24);
+      for (let j = -8; j <= 8; j++) petal(loops, a + j * .032, .24 + j * .012);
+      const pts = ring(65, 1).map(([u, v]) =>
+        [x + .5 * u * Math.cos(a) - .24 * v * Math.sin(a), y + .5 * u * Math.sin(a) + .24 * v * Math.cos(a)]);
+      lines.push(...chain([...pts, pts[0]]));
+      for (const [dx, dy] of pts) {
+        dots.moveTo(dx + .0028, dy);
+        dots.arc(dx, dy, .0028, 0, TAU);
+      }
+    }
+    return { layers: 3, scale: .64, sym, lines, path, loops, dots, lace, stars, fine: true, count: 700, paint: paintResonance };
   }
 
   // Unit-radius shapes, each drawn as nested counter-rotating layers.
   // t is the complexity slider, 0 (sparse) to 1 (dense), and i is its step, 0 to 9.
   // fine marks shapes built from many short pieces: those light up in rings when played, and
   // count says how many strokes' worth of ink they hold.
-  const SHAPES = [
-    t => ({ layers: lerp(2, 6, t), scale: 0.72, ...weave(6, t < 0.15 ? 0 : t > 0.85 ? 2 : 1, 0.6, 1, lerp(5, 23, t)) }),
-    t => ({ layers: lerp(2, 5, t), scale: 0.7,  ...weave(lerp(5, 12, t), 1, 0.78, 1, lerp(5, 20, t)) }),
-    t => ({ layers: lerp(2, 5, t), scale: 0.74, ...weave(lerp(5, 13, t), 0, 1, 2, lerp(8, 24, t)) }),
-    t => ({ layers: lerp(1, 3, t), scale: 0.5,  circles: [[0, 0, 1], ...hexPts(lerp(1, 4, t))] }),
-    t => {
+  const SHAPES = {
+    0: t => ({ layers: lerp(2, 6, t), scale: 0.72, ...weave(6, t < 0.15 ? 0 : t > 0.85 ? 2 : 1, 0.6, 1, lerp(5, 23, t)) }),
+    1: t => ({ layers: lerp(2, 5, t), scale: 0.7,  ...weave(lerp(5, 12, t), 1, 0.78, 1, lerp(5, 20, t)) }),
+    2: t => ({ layers: lerp(2, 5, t), scale: 0.74, ...weave(lerp(5, 13, t), 0, 1, 2, lerp(8, 24, t)) }),
+    3: t => ({ layers: lerp(1, 3, t), scale: 0.5,  circles: [[0, 0, 1], ...hexPts(lerp(1, 4, t))] }),
+    4: t => {
       const u = t >= 0.3 ? 0.2 : 1 / 3; // circle radius; the sparse form has one ring, so it fills the space
       const pts = [[0, 0], ...ring(6, 2 * u), ...(t >= 0.3 ? ring(6, 4 * u) : []), ...(t >= 0.75 ? ring(6, 2 * u * Math.sqrt(3), TAU / 12) : [])];
       return { layers: lerp(1, 3, t), scale: 0.5, lines: allPairs(pts), circles: disc(pts, u) };
     },
-    t => ({ layers: lerp(1, 5, t), scale: 0.62, lines: allPairs(ring(lerp(6, 22, t), 1)), circles: [[0, 0, 1]] }),
-    t => ({ layers: lerp(1, 5, t), scale: 0.62, circles: disc(ring(lerp(8, 48, t), 0.5), 0.5) }),
-    t => ({ layers: 1, scale: 1, sym: 5, fine: true, ...sunflower(t) }),
-    (t, i) => ({ layers: lerp(2, 4, t), scale: 0.66, sym: SPIRO[i][0], fine: true, count: SPIRO[i][0] * SPIRO[i][1] * 6, lines: spiro(...SPIRO[i]) }),
-    (t, i) => ({ layers: Math.max(1, i - 4), scale: 0.62, sym: 6, fifths: true, ...fifths(i) }),
-    (t, i) => solids(NESTS[i]),
-    (t, i) => ({ layers: 1, scale: 1, sym: 5, lines: penrose(...PENROSE[i]) }),
-    (t, i) => ({ layers: 1, scale: 1, sym: 8, lines: girih(...GIRIH[i]) }),
-  ];
+    5: t => ({ layers: lerp(1, 5, t), scale: 0.62, lines: allPairs(ring(lerp(6, 22, t), 1)), circles: [[0, 0, 1]] }),
+    6: t => ({ layers: lerp(1, 5, t), scale: 0.62, circles: disc(ring(lerp(8, 48, t), 0.5), 0.5) }),
+    9: (t, i) => ({ layers: Math.max(1, i - 4), scale: 0.62, sym: 6, fifths: true, ...fifths(i) }),
+    13: resonance,
+    14: eclipse,
+    15: cathedral,
+    16: fluxKnot,
+    17: orrery,
+    19: binary,
+  };
   // Strokes that are copies of each other under the figure's symmetry sit at the same distance
   // from the centre and have the same size. Each such set is an orbit: one ring of matching strokes.
   // Returns the orbits from the centre outward, each ordered by angle around the figure.
@@ -1427,9 +2303,11 @@
       shape.dim = Math.min(1, Math.sqrt(900 / strokes));
       if (!shape.update) { // shapes that move build their own paths and orbits every frame
         shape.orbits = orbitsOf(shape);
-        const path = shape.path = new Path2D();
-        for (const l of shape.lines || []) { path.moveTo(l[0], l[1]); path.lineTo(l[2], l[3]); }
-        for (const c of shape.circles || []) { path.moveTo(c[0] + c[2], c[1]); path.arc(c[0], c[1], c[2], 0, TAU); }
+        if (!shape.path) {
+          const path = shape.path = new Path2D();
+          for (const l of shape.lines || []) { path.moveTo(l[0], l[1]); path.lineTo(l[2], l[3]); }
+          for (const c of shape.circles || []) { path.moveTo(c[0] + c[2], c[1]); path.arc(c[0], c[1], c[2], 0, TAU); }
+        }
       }
       shapeCache.set(key, shape);
     }
@@ -1506,7 +2384,7 @@
   // The backdrop has no existence of its own. Each note draws a few rings of the figure's own
   // strokes: its register picks the layer, bass outside to treble inside, and its pitch class
   // picks which rings of that layer. The strokes draw themselves in one after another around
-  // the figure, flash on the attack, shimmer while the key is down, then unravel and fade.
+  // the figure, flash on the attack, hold steady while the key is down, then unravel and fade.
   const lights = [], MAX_LIGHTS = 80; // bars still lighting the figure
   function drawLit(now, shape, cx, cy, tf) {
     const L = shape.layers, lw = S.gline;
@@ -1549,8 +2427,7 @@
         }
         ctx.restore(); // the path keeps its transform; stroke width stays in screen pixels
         const hue = hueOf(b.note, b.vel) + S.greact * live.hue;
-        const shimmer = b.end == null ? 0.85 + 0.15 * Math.sin(now * 0.006 + b.note * 2.1) : 1;
-        const alpha = strength * fade * (0.45 + 0.55 * b.vel) * Math.sqrt(wgt) * shimmer;
+        const alpha = strength * fade * (0.45 + 0.55 * b.vel) * Math.sqrt(wgt);
         ctx.strokeStyle = `hsla(${hue}, ${sat}%, 60%, ${alpha * 0.16})`;
         ctx.lineWidth = (5 + 4 * b.vel + 6 * hit) * lw; ctx.stroke();
         ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${68 + 24 * hit}%, ${alpha})`;
@@ -1725,7 +2602,7 @@
   const noise = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 
   function drawWires(dt, now, shape, cx, cy, tf, keyTop) {
-    const ww = W / WHITES, rate = 4 * S.speed * H; // the wire's head, in pixels per second
+    const ww = W / whiteCount, rate = 4 * S.speed * H; // the wire's head, in pixels per second
     ctx.lineCap = ctx.lineJoin = 'round';
     for (let i = wires.length - 1; i >= 0; i--) {
       const w = wires[i], b = w.bar;
@@ -1758,12 +2635,7 @@
         ctx.save();
         ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s);
         ctx.beginPath();
-        // Effects are at full strength while the threads grow, and linger faintly once they stop.
-        //   Shimmer   bright pulses that travel along the threads
-        //   Electric  jagged arcs that jump along pieces of thread, redrawn many times a second
-        //   Sparks    particles thrown off the growing tips, and a few shed along the threads
-        const fx = fade * (growing ? 1 : 0.35), tick = now / 55 | 0;
-        const hi = S.gshimmer > 0 ? new Path2D() : null, zap = S.gelectric > 0 ? new Path2D() : null;
+        const fx = fade * (growing ? 1 : 0.35);
         const tips = growing && S.gsparks > 0, shed = S.gsparks > 0 ? Math.floor(S.gsparks * 60 * fx * dt + Math.random()) : 0;
         const at = (x, y) => [cx + x * cos - y * sin, cy + x * sin + y * cos]; // figure to screen
         let k = 0;
@@ -1773,17 +2645,9 @@
           const ex = A[0] + (B[0] - A[0]) * t, ey = A[1] + (B[1] - A[1]) * t;
           ctx.moveTo(A[0], A[1]); ctx.lineTo(ex, ey);
           k++;
-          const pulse = hi && Math.sin(sg[2] * 14 - now * 0.006 + b.note) > 0.6;
-          const arc = zap && noise(k, tick) < 0.04 + 0.2 * S.gelectric;
-          if (!pulse && !arc && !(tips && t < 1)) continue;
-          const [x0, y0] = at(A[0], A[1]), [x1, y1] = at(ex, ey);
-          if (pulse) { hi.moveTo(x0, y0); hi.lineTo(x1, y1); }
-          if (arc) {
-            const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-            const kick = Math.min(len * 0.6, 2 + 7 * S.gelectric) * (noise(k + 0.5, tick) * 2 - 1) / len;
-            zap.moveTo(x0, y0); zap.lineTo((x0 + x1) / 2 - (y1 - y0) * kick, (y0 + y1) / 2 + (x1 - x0) * kick); zap.lineTo(x1, y1);
-          }
-          if (tips && t < 1) for (let n = Math.floor(S.gsparks * 200 * dt + Math.random()); n > 0; n--)
+          if (!tips || t >= 1) continue;
+          const [x1, y1] = at(ex, ey);
+          for (let n = Math.floor(S.gsparks * 200 * dt + Math.random()); n > 0; n--)
             spawn(x1, y1, (Math.random() - 0.5) * 170, (Math.random() - 0.5) * 170, 0.3 + Math.random() * 0.7, 0.7 + Math.random() * 1.6, hue + (Math.random() - 0.5) * 30);
         }
         for (let n = shed; n > 0 && k; n--) {
@@ -1797,14 +2661,6 @@
         ctx.lineWidth = (5 + 4 * b.vel) * S.gline * glow; ctx.stroke();
         ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 8}%, ${alpha})`;
         ctx.lineWidth = (0.9 + b.vel) * S.gline; ctx.stroke();
-        if (hi) {
-          ctx.strokeStyle = `hsla(${hue}, 100%, 90%, ${fx * S.gshimmer * 0.8})`;
-          ctx.lineWidth = (1.3 + b.vel) * S.gline * 1.5; ctx.stroke(hi);
-        }
-        if (zap) {
-          ctx.strokeStyle = `hsla(${hue}, 70%, 92%, ${fx * (0.4 + 0.4 * S.gelectric)})`;
-          ctx.lineWidth = Math.max(1, 0.8 * S.gline); ctx.stroke(zap);
-        }
         if (hit > 0.02) {
           ctx.fillStyle = `hsla(${hue}, 100%, 80%, ${hit * 0.8})`;
           ctx.beginPath(); ctx.arc(tx, ty, (3 + 10 * b.vel) * hit * glow + 1, 0, TAU); ctx.fill();
@@ -1819,12 +2675,11 @@
           ctx.lineTo(u * u * kx + 2 * u * t * kx + t * t * tx, u * u * keyTop + 2 * u * t * my + t * t * ty);
         }
         const core = (0.6 + 2.6 * S.width) * girth(b.vel);
-        const shimmer = w.p >= 1 && b.end == null ? 0.85 + 0.15 * Math.sin(now * 0.006 + b.note * 2.1) : 1;
-        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, ${0.07 * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.07)`;
         ctx.lineWidth = core + 30 * S.glow; ctx.stroke();
-        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, ${0.2 * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, 60%, 0.2)`;
         ctx.lineWidth = core + 9 * S.glow; ctx.stroke();
-        ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 12}%, ${Math.min(1, 0.5 + 0.5 * ve) * shimmer})`;
+        ctx.strokeStyle = `hsla(${hue}, 95%, ${light + 12}%, ${Math.min(1, 0.5 + 0.5 * ve)})`;
         ctx.lineWidth = core; ctx.stroke();
       }
     }
@@ -1887,16 +2742,78 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // Rasterize each register's fine contours once. Rotation, breathing and
+  // brightness still follow every frame. The slow tint drift moves in small steps.
+  const artLayers = [];
+  function drawArtwork(shape, index, radius, pos, alpha) {
+    const drift = 5 * Math.round(S.greact * live.hue / 5);
+    const weight = S.gline / radius;
+    const color = (p, l, a = 1) => `hsla(${S.hue + drift + S.spread * p},${S.gsat * 100}%,${l}%,${a})`;
+    // Lift fine lines at low opacity while leaving headroom for louder chords.
+    ctx.globalAlpha = (1 - (1 - Math.min(1, alpha)) ** 3) * (1 - .4 * pos);
+    if (!shape.paint) return shape.animate(geoT, color, weight);
+    const key = [S.gshape, S.gcomplex, S.hue, S.spread, drift, S.gsat, S.gline, radius, DPR].join();
+    const aspect = shape.aspect || 1;
+    const layer = artLayers[index] ||= document.createElement('canvas');
+    if (key !== layer.dataset.key) {
+      layer.dataset.key = key;
+      const size = Math.min(1800, Math.ceil(radius * 2.2 * Math.max(1.5, DPR)));
+      layer.width = Math.ceil(size * aspect); layer.height = size;
+      const c = layer.getContext('2d'), scale = size / 2.2;
+      c.setTransform(scale, 0, 0, scale, layer.width / 2, size / 2);
+      c.globalCompositeOperation = 'lighter';
+      shape.paint(c, color, weight, pos);
+    }
+    if (shape.core) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.arc(0, 0, shape.core, 0, TAU);
+      ctx.fillStyle = '#02020b'; ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+    }
+    ctx.drawImage(layer, -1.1 * aspect, -1.1, 2.2 * aspect, 2.2);
+    shape.animate?.(geoT, color, weight);
+  }
+
+  function paintResonance(c, color, weight, pos) {
+    function tint(light) {
+      const g = c.createLinearGradient(-1, -.3, 1, .3);
+      for (let j = 0; j <= 4; j++) {
+        const hue = .32 + j * .14 - pos * .29;
+        g.addColorStop(j / 4, color(hue, light));
+      }
+      return g;
+    }
+    const line = (path, width, opacity, ink) => {
+      c.globalAlpha = opacity;
+      c.strokeStyle = ink;
+      c.lineWidth = weight * width;
+      c.stroke(path);
+    };
+    const bright = tint(82), rich = tint(65);
+    line(this.lace, .85, .72, bright);
+    line(this.loops, .7, .55, rich);
+    line(this.loops, 5, .085, rich);
+    line(this.path, 1, .85, bright);
+    c.fillStyle = bright;
+    c.globalAlpha = .88;
+    c.fill(this.dots);
+    c.globalAlpha = 1;
+    c.fill(this.stars);
+  }
+
   let geoT = 0;
   function drawGeometry(dt, now, keyTop) {
     updateLive(dt);
     const react = S.greact;
-    geoT += dt * S.gspin * (1 + react * live.energy);
+    if (!reducedMotion.matches || held.size) geoT += dt * S.gspin * (1 + react * live.energy);
     const wire = uses(2); // the figure goes grey when either source is in Wireframe
     if (!wire) wires.length = 0;
     if ((S.gopacity <= 0 && !wire) || keyTop < 40) return;
     const shape = currentShape();
-    const R = Math.min(W * 0.48, keyTop * 0.54) * S.gsize, cx = W / 2, cy = keyTop / 2;
+    const artwork = shape.paint || shape.animate;
+    const R = (artwork ? Math.min(stageWidth * .43 / (shape.aspect || 1), keyTop * .325, Math.max(40, keyTop * .46 - 63))
+      : Math.min(stageWidth * .48, keyTop * .54)) * S.gsize;
+    const cx = stageWidth / 2, cy = keyTop / 2;
     const sym = shape.sym || 6, reveal = S.greveal === 1, lw = S.gline;
     shape.update?.(geoT);
     ctx.save();
@@ -1904,9 +2821,9 @@
     ctx.globalCompositeOperation = 'lighter';
     const tf = []; // per layer: [rotation, scale]
     for (let i = 0; i < shape.layers; i++) {
-      const rot = i * GOLDEN + geoT * 0.25 * (1 + 0.23 * i) * (i % 2 ? -1 : 1);
+      const rot = shape.rotation?.(geoT) ?? i * GOLDEN + geoT * 0.25 * (1 + 0.23 * i) * (i % 2 ? -1 : 1);
       const pos = shape.layers > 1 ? i / (shape.layers - 1) : 0.5; // layer's register, bass outside
-      const lv = react * bandAt(pos * (BANDS - 1));
+      const lv = react * (shape.layers === 1 ? live.energy : bandAt(pos * (BANDS - 1)));
       const s = R * shape.scale ** i * (1 + 0.03 * Math.sin(geoT * 0.9 + i * 1.7))
         * (1 + 0.1 * lv + 0.04 * react * live.energy);
       tf.push([rot, s]);
@@ -1919,8 +2836,13 @@
       // so they stay in screen pixels.
       ctx.save();
       ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s);
+      if (artwork && !wire) {
+        drawArtwork(shape, i, R * shape.scale ** i, pos, alpha);
+        ctx.restore();
+        continue;
+      }
       ctx.strokeStyle = `hsla(${hue}, ${sat}%, 60%, ${alpha * 0.12})`;
-      const path = shape.paths ? shape.paths[i] : shape.path;
+      const path = shape.path;
       ctx.lineWidth = (4 + 3 * lv) * lw / s; ctx.stroke(path);
       ctx.strokeStyle = `hsla(${hue}, ${sat}%, ${66 + 12 * lv}%, ${Math.min(1, alpha * 0.8)})`;
       ctx.lineWidth = lw / s; ctx.stroke(path);
@@ -1936,20 +2858,137 @@
     ctx.restore();
   }
 
-  // Rounded bar whose sides follow off(y), a sideways shift that varies with height
-  function wavyRect(c, x, y, w, h, r, off) {
-    r = Math.min(r, w / 2, h / 2);
-    const y1 = y + h, a = Math.max(y + r, -20), b = Math.min(y1 - r, H + 20);
-    c.moveTo(x + off(y1 - r), y1 - r);
-    for (let yy = b; yy > a; yy -= 5) c.lineTo(x + off(yy), yy);
-    c.lineTo(x + off(y + r), y + r);
-    c.arcTo(x + off(y), y, x + w / 2 + off(y), y, r);
-    c.arcTo(x + w + off(y), y, x + w + off(y + r), y + r, r);
-    for (let yy = a; yy < b; yy += 5) c.lineTo(x + w + off(yy), yy);
-    c.lineTo(x + w + off(y1 - r), y1 - r);
-    c.arcTo(x + w + off(y1), y1, x + w / 2 + off(y1), y1, r);
-    c.arcTo(x + off(y1), y1, x + off(y1 - r), y1 - r, r);
-    c.closePath();
+  // Project two opposite strands winding around the note's axis. The ribs
+  // travel with the note, while the strands rotate through the foreground.
+  function drawHelix(x, top, w, bottom, ink, phase) {
+    const cx = x + w / 2, length = bottom - top;
+    const pitch = Math.max(86, w * 6.4), step = Math.min(pitch / 32, length / 6);
+    const taper = Math.min(length * .38, w * .87);
+    const front = new Path2D(), back = new Path2D(), ribs = new Path2D(), links = new Path2D();
+    const span = d => {
+      const envelope = Math.min(1, d / taper, (length - d) / taper);
+      return Math.sin(phase + TAU * d / pitch) * w * .4 * Math.sin(envelope * Math.PI / 2);
+    };
+    // Skip turns above the viewport, even on a key held for several minutes.
+    const first = Math.max(0, Math.floor(-top / step) - 1);
+    let dx = span(first * step), lastNear = 0;
+    for (let i = first; i * step < length; i++) {
+      const d = i * step, end = Math.min(length, d + step), next = span(end);
+      const near = Math.cos(phase + TAU * (d + end) * .5 / pitch) >= 0 ? 1 : -1;
+      if (near !== lastNear) {
+        front.moveTo(cx + near * dx, top + d);
+        back.moveTo(cx - near * dx, top + d);
+        lastNear = near;
+      }
+      front.lineTo(cx + near * next, top + end);
+      back.lineTo(cx - near * next, top + end);
+      if (i % 2 === 0) {
+        const tilt = Math.cos(phase + TAU * d / pitch) * Math.min(w * .1, d, length - d);
+        ribs.moveTo(cx - span(d + tilt), top + d + tilt);
+        ribs.lineTo(cx + span(d - tilt), top + d - tilt);
+        const r = Math.max(.65, w * .058);
+        links.moveTo(cx + dx * near + r, top + d);
+        links.arc(cx + dx * near, top + d, r, 0, TAU);
+      }
+      dx = next;
+    }
+    bctx.lineCap = bctx.lineJoin = 'round';
+    const stroke = (path, width, color) => {
+      bctx.lineWidth = width; bctx.strokeStyle = color; bctx.stroke(path);
+    };
+    stroke(front, w * .3, ink(-12, -8, .25));
+    bctx.shadowBlur = 0;
+    stroke(ribs, 1, ink(12, 12, .48));
+    stroke(back, Math.max(1, w * .12), ink(32, -4, .76));
+    stroke(front, Math.max(1.5, w * .18), ink(-16, 0, .91));
+    stroke(front, Math.max(.7, w * .06), ink(0, 38, .81));
+    bctx.fillStyle = ink(0, 44); bctx.fill(links);
+  }
+
+  // Project rotating pentagonal rings. The offset between neighbouring
+  // rings makes a spiral of triangular cuts, with a point at either end.
+  function drawCrystal(x, top, w, bottom, ink, phase) {
+    const cx = x + w / 2, length = bottom - top;
+    // Give even a staccato note a full ring between its two tips.
+    const step = Math.min(length / 2, Math.max(19, w * 1.25));
+    const first = Math.max(0, Math.floor(-top / step) - 1);
+    const glass = [ink(-48, 0), ink(0, -9), ink(43, 3)], white = ink(0, 44);
+    const seams = new Path2D(), ridges = new Path2D(), glints = new Path2D(), ribbon = new Path2D();
+    const outline = new Path2D(), right = [];
+    function ringAt(d) {
+      const twist = phase + d / step * .49;
+      const r = w * .5 * Math.min(1, d / step, (length - d) / step);
+      let extent = 0;
+      const points = Array.from({ length: 5 }, (_, j) => {
+        const angle = twist + j * TAU / 5, dx = Math.sin(angle), z = Math.cos(angle);
+        extent = Math.max(extent, Math.abs(dx));
+        return { x: cx + dx * r, y: top + d + z * r * .39, z, angle };
+      });
+      outline.lineTo(cx - r * extent, top + d);
+      right.push(cx + r * extent, top + d);
+      return points;
+    }
+    // Alternate the tint on adjacent cuts. A small change of angle moves
+    // the reflection across a face, from a saturated edge to white.
+    function face(a, b, c, up, tint) {
+      if (a.z + b.z + c.z <= 0) return;
+      const shine = Math.max(0, Math.cos(a.angle + (up ? .97 : -.4))) ** 12;
+      bctx.beginPath(); bctx.moveTo(a.x, a.y); bctx.lineTo(b.x, b.y); bctx.lineTo(c.x, c.y);
+      bctx.globalAlpha = .21 + .47 * shine + .08 * Math.max(0, a.z);
+      bctx.fillStyle = glass[tint]; bctx.fill();
+      if (shine > .08) {
+        bctx.globalAlpha = .68 * shine ** 3; bctx.fillStyle = white; bctx.fill();
+      }
+      seams.moveTo(a.x, a.y); seams.lineTo(b.x, b.y); seams.lineTo(c.x, c.y);
+    }
+    const shadow = bctx.shadowBlur;
+    bctx.shadowBlur = 0;
+    bctx.globalCompositeOperation = 'source-over';
+    let row = ringAt(first * step);
+    for (let i = first; i * step < length; i++) {
+      const d = Math.min(length, (i + 1) * step), next = ringAt(d);
+      for (let j = 0; j < 5; j++) {
+        const a = row[j], b = next[j];
+        face(a, b, next[(j + 4) % 5], false, j % 2 ? 1 : 0);
+        face(b, a, row[(j + 1) % 5], true, j % 2 ? 0 : 2);
+        // Two polished edges carry broad reflections around the prism.
+        if (a.z + b.z > .08) {
+          const edge = j === 0 || j === 2 ? ribbon : ridges;
+          edge.moveTo(a.x, a.y); edge.lineTo(b.x, b.y);
+        }
+        if (d < length && b.z > .95) {
+          const gleam = .5 + .5 * Math.cos(i * 1.03 + phase * .54);
+          const r = Math.min(w * .6, (length - d) * .62) * gleam * (b.z - .95) / .05;
+          glints.moveTo(b.x - r, b.y);
+          for (let k = 1; k <= 8; k++) {
+            const a = k * TAU / 8, size = k % 2 ? r * .17 : r;
+            glints.lineTo(b.x - Math.cos(a) * size, b.y - Math.sin(a) * size * 1.48);
+          }
+        }
+      }
+      row = next;
+    }
+    for (let i = right.length - 2; i >= 0; i -= 2) outline.lineTo(right[i], right[i + 1]);
+    outline.closePath();
+    bctx.globalAlpha = 1;
+    bctx.globalCompositeOperation = 'lighter';
+    bctx.lineJoin = 'round';
+    bctx.shadowBlur = shadow;
+    bctx.strokeStyle = ink(0, -6, .33);
+    bctx.lineWidth = Math.max(1.1, w * .17); bctx.stroke(outline);
+    bctx.shadowBlur = 0;
+    bctx.strokeStyle = ink(0, 24, .26);
+    bctx.lineWidth = Math.max(.55, w * .031); bctx.stroke(seams);
+    bctx.strokeStyle = ink(-12, 18, .77);
+    bctx.lineWidth = Math.max(.7, w * .061); bctx.stroke(outline);
+    bctx.lineCap = 'round';
+    bctx.strokeStyle = ink(-18, 0, .36);
+    bctx.lineWidth = w * .23; bctx.stroke(ribbon);
+    bctx.strokeStyle = ink(8, 27, .48);
+    bctx.lineWidth = Math.max(.65, w * .036); bctx.stroke(ridges);
+    bctx.strokeStyle = ink(0, 35, .86);
+    bctx.lineWidth = Math.max(.8, w * .066); bctx.stroke(ribbon);
+    bctx.fillStyle = white; bctx.fill(glints);
   }
 
   // ---------- Dissolve: bars past the line turn into wisps of smoke ----------
@@ -2256,16 +3295,350 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  // ---------- Starlight ----------
+  // The stationary sky is baked once per size and palette, at CSS resolution.
+  const sky = document.createElement('canvas');
+  let skyKey = '';
+  function drawSky(top) {
+    const key = [W, stageWidth, top, S.hue, S.spread].join();
+    if (skyKey !== key) {
+      skyKey = key;
+      sky.width = W; sky.height = Math.ceil(top);
+      const c = sky.getContext('2d');
+      const tint = p => S.hue + S.spread * p;
+      let seed = 17;
+      const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      function haze(x, y, w, h, hue, alpha) {
+        c.setTransform(w, 0, 0, h, x, y);
+        const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `hsla(${hue},95%,55%,${alpha})`);
+        g.addColorStop(1, `hsla(${hue},95%,55%,0)`);
+        c.fillStyle = g;
+        c.fillRect(-1, -1, 2, 2);
+        c.resetTransform();
+      }
+      c.globalCompositeOperation = 'lighter';
+      haze(stageWidth / 2, top / 2, .54 * W, .75 * top, tint(.43), .08);
+      haze(stageWidth / 2, top / 2, .42 * top, .42 * top, tint(.57), .13);
+      for (let i = 0; i < 8; i++) haze(W * i / 7, top, W / 4, top * .26, tint(i / 7), .075);
+      for (let i = 0; i < W * top / 530; i++) {
+        const x = rand() * W, y = rand() * top, r = .35 + rand() ** 7 * 1.02;
+        const h = tint(.18 + x / W * .7);
+        if (r > 1) haze(x, y, r * 4, r * 4, h, .14);
+        c.fillStyle = `hsla(${h}, 90%, 83%, ${.13 + rand() ** 2 * .7})`;
+        c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      }
+    }
+    ctx.drawImage(sky, 0, 0);
+  }
+
+  // The suns, nebula and storm clouds share a single grid of noise.
+  let terrain;
+  function valueNoise(x, y) {
+    terrain ||= Float32Array.from({ length: 256 * 256 }, (_, i) => noise(i, 29) - .5);
+    const grid = terrain, i = Math.floor(x), j = Math.floor(y);
+    const a = j & 255, b = (j + 1) & 255, l = (i & 255) * 256, r = ((i + 1) & 255) * 256;
+    x -= i; y -= j;
+    x *= x * (3 - 2 * x); y *= y * (3 - 2 * y);
+    return (grid[l + a] * (1 - x) + grid[r + a] * x) * (1 - y)
+      + (grid[l + b] * (1 - x) + grid[r + b] * x) * y;
+  }
+  function cloudNoise(x, y) {
+    let value = 0;
+    for (let i = 0, amp = 1; i < 7; i++, amp *= .54) {
+      value += amp * valueNoise(x, y);
+      const u = 1.71 * x - 1.17 * y;
+      y = 1.17 * x + 1.71 * y; x = u;
+    }
+    return value;
+  }
+
+  // A warped noise field makes the fine filaments and dust lanes. Generate
+  // the density map just once, then recolor it when the palette changes.
+  function makeDust() {
+    const w = 720, h = 420, field = document.createElement('canvas');
+    field.width = w; field.height = h;
+    const c = field.getContext('2d'), pixels = c.createImageData(w, h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = i / w, y = j / h;
+      const warp = cloudNoise(x * 4, y * 3);
+      const gas = cloudNoise(6 * x + warp, 4 * y - warp);
+      const lane = y - .84 + .69 * x + .24 * warp + .12 * gas;
+      const edge = Math.abs(lane) + .1 * gas;
+      const mist = .36 * Math.exp(-15 * lane * lane) + .68 * Math.exp(-90 * edge * edge);
+      const density = Math.max(0, mist * (.65 + gas) + .06 * warp);
+      const k = (j * w + i) * 4;
+      pixels.data[k] = pixels.data[k + 1] = pixels.data[k + 2] = 255;
+      pixels.data[k + 3] = 255 * density;
+    }
+    c.putImageData(pixels, 0, 0);
+    return field;
+  }
+
+  let dust;
+  const nebula = document.createElement('canvas');
+  function drawNebula(top) {
+    dust ||= makeDust();
+    const key = [S.hue, S.spread].join();
+    if (key !== nebula.dataset.key) {
+      nebula.dataset.key = key;
+      nebula.width = dust.width; nebula.height = dust.height;
+      const c = nebula.getContext('2d'), g = c.createLinearGradient(0, 0, dust.width, 0);
+      c.drawImage(dust, 0, 0);
+      c.globalCompositeOperation = 'source-in';
+      for (let j = 0; j <= 10; j++) g.addColorStop(j / 10, `hsl(${S.hue + S.spread * j / 10},94%,60%)`);
+      c.fillStyle = g; c.fillRect(0, 0, dust.width, dust.height);
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = S.nebula * (.72 + .15 * S.greact * live.energy);
+    ctx.drawImage(nebula, 0, 0, W, top);
+    ctx.restore();
+  }
+
+  // Two translucent curtains. Their folds move slowly at different speeds
+  // while the fine rays stay attached to each fold.
+  function drawAurora(top, now) {
+    const time = reducedMotion.matches ? 0 : now * .00014;
+    const count = Math.min(800, Math.ceil(W / 1.65));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.scale(W / count, top);
+    for (let layer = 0; layer < 2; layer++) {
+      const t = time * (layer ? -.7 : 1) + layer * 3;
+      for (let i = 0; i < count; i++) {
+        const x = i / count, phase = x * 9 + t + 1.1 * Math.sin(x * 6.5 - t);
+        const wave = Math.sin(phase) + .36 * Math.sin(phase * 2.4 + t);
+        const fold = .5 + .5 * Math.cos(phase * 3 - t * 2);
+        const bottom = .29 + .17 * layer + wave * .116 + .025 * fold;
+        const height = .32 + fold * .12 + .066 * Math.sin(phase * 7.3 + t);
+        const hue = Math.round(S.hue + S.spread * (.08 + .61 * x + .11 * wave + .18 * layer));
+        ctx.fillStyle = gradient('ray:' + hue, () => {
+          const ray = ctx.createLinearGradient(0, 0, 0, 1);
+          ray.addColorStop(0, `hsla(${hue + 42},90%,52%,0)`);
+          ray.addColorStop(.63, `hsla(${hue + 22},92%,55%,.28)`);
+          ray.addColorStop(.86, `hsla(${hue},100%,62%,.85)`);
+          ray.addColorStop(.9, `hsla(${hue},92%,72%,1)`);
+          ray.addColorStop(1, `hsla(${hue},100%,56%,0)`);
+          return ray;
+        });
+        ctx.globalAlpha = S.aurora * (.19 + fold * .37) * (.5 + .5 * noise(i, layer));
+        ctx.save();
+        ctx.translate(i, bottom - height);
+        ctx.scale(1, height);
+        ctx.fillRect(0, 0, 1.05, 1);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Midpoint displacement gives the main bolt and its branches the same
+  // angular detail at different scales. Keep each path fixed as it fades.
+  function lightning(x, end, top) {
+    const trunk = new Path2D(), branches = new Path2D();
+    function segment(path, ax, ay, bx, by, depth, fork) {
+      if (!depth) { path.lineTo(bx, by); return; }
+      const offset = (Math.random() - .5) * .55;
+      const mx = (ax + bx) / 2 + (by - ay) * offset, my = (ay + by) / 2 - (bx - ax) * offset;
+      segment(path, ax, ay, mx, my, depth - 1, fork);
+      if (fork && depth >= 3 && depth < 7 && Math.random() < .48) {
+        const reach = Math.hypot(bx - ax, by - ay) * (1 + Math.random());
+        branches.moveTo(mx, my);
+        segment(branches, mx, my, mx + (Math.random() < .5 ? -reach : reach), my + .85 * reach, depth, false);
+      }
+      segment(path, mx, my, bx, by, depth - 1, fork);
+    }
+    const bottom = top * (.67 + .24 * Math.random());
+    trunk.moveTo(x, top * .1);
+    segment(trunk, x, top * .1, end, bottom, 8, true);
+    return { trunk, branches, bottom };
+  }
+
+  // A cloud bank lit locally from within. Never flash the entire canvas.
+  let stormBank, bolt;
+  function drawStorm(top, now) {
+    if (!stormBank) {
+      stormBank = document.createElement('canvas');
+      const w = stormBank.width = 640, h = stormBank.height = 160;
+      const c = stormBank.getContext('2d'), pixels = c.createImageData(w, h);
+      for (let i = 0; i < w * h; i++) {
+        const x = i % w / w, y = i / (w * h);
+        const value = cloudNoise(x * 6, y * 2);
+        const density = cloudNoise(x * 9 + value, y * 4 + value);
+        const k = i * 4;
+        pixels.data[k] = 104; pixels.data[k + 1] = 139; pixels.data[k + 2] = 220;
+        pixels.data[k + 3] = (1 - y) ** 2 * (120 + density * 190 + value * 90);
+      }
+      c.putImageData(pixels, 0, 0);
+    }
+    const still = reducedMotion.matches;
+    const age = bolt ? now - bolt.start : Infinity;
+    const accent = lastNote != null && now - lastAt < 100 && lastVel[lastNote] > .62;
+    // Leave at least two seconds between strikes even in dense chords.
+    if (!bolt || bolt.w !== W || bolt.h !== top || (!still && (now > bolt.next || (age > 2000 && accent)))) {
+      const target = accent ? pitchPos(lastNote) : Math.random();
+      const end = W * (.08 + .84 * target);
+      const x = end + (W * .5 - end) * (.08 + Math.random() * .55);
+      bolt = { ...lightning(x, end, top), x, start: now, next: now + 3200 + 3300 * Math.random(), w: W, h: top };
+    }
+    const t = (now - bolt.start) / 1000;
+    const preview = peekKey === 'storm' && now < peekUntil;
+    const power = S.storm * (still ? .35 : preview ? .65 : Math.min(1, t * 8) * Math.exp(-1.7 * Math.max(0, t - .22)));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = .66 * S.storm + .32 * power;
+    ctx.drawImage(stormBank, 0, 0, W, top * .54);
+    if (power > .012) {
+      const glow = ctx.createRadialGradient(bolt.x, top * .12, 0, bolt.x, top * .12, top * .45);
+      glow.addColorStop(0, '#b7daff'); glow.addColorStop(.24, '#849cff70'); glow.addColorStop(1, '#4141ff00');
+      ctx.globalAlpha = power * .78; ctx.fillStyle = glow; ctx.fillRect(0, 0, W, top);
+      ctx.lineJoin = 'round';
+      for (const [path, width, strength, color] of [
+        [bolt.trunk, 28, .09, '#546bff'], [bolt.trunk, 10, .28, '#809aff'],
+        [bolt.branches, 3, .22, '#6984ff'], [bolt.branches, .9, .75, '#bedaff'],
+        [bolt.trunk, 4, .48, '#87aaff'], [bolt.trunk, 1.65, 1, '#f5ffff'],
+      ]) {
+        const ink = ctx.createLinearGradient(0, top * .1, 0, bolt.bottom);
+        ink.addColorStop(0, color + '00'); ink.addColorStop(.1, color);
+        ink.addColorStop(.65, color); ink.addColorStop(1, color + '00');
+        ctx.lineWidth = width; ctx.globalAlpha = strength * power;
+        ctx.strokeStyle = ink; ctx.stroke(path);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Each meteor crosses a different patch of sky. The seed changes only
+  // between flights, when the trail has completely faded.
+  function drawMeteors(top, now) {
+    const time = reducedMotion.matches ? 0 : now / 1000;
+    const scale = Math.min(top, W * .72);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 18; i++) {
+      const cycle = time / (3.8 + noise(i, 51) * 4) + (i + .5) * PHI;
+      const seed = Math.floor(cycle) * 37 + i;
+      const p = (cycle % 1) * 3.6;
+      if (p > 1) continue;
+      const size = .45 + .65 * noise(seed, 42);
+      const x = W * (.04 + .94 * noise(seed, 19)) + (.55 - p) * scale * size;
+      const y = top * (.06 + .55 * noise(seed, 22)) + p * scale * .49 * size;
+      const len = scale * size * .32, hue = S.hue + noise(seed, 14) * S.spread;
+      const alpha = S.meteors * Math.sin(p * Math.PI) * size;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-.455);
+      const tail = ctx.createLinearGradient(0, 0, len, 0);
+      tail.addColorStop(0, '#fff');
+      tail.addColorStop(.14, `hsl(${hue},100%,77%)`);
+      tail.addColorStop(1, `hsla(${hue},96%,50%,0)`);
+      ctx.fillStyle = tail;
+      for (const w of [8, 3, 1]) {
+        ctx.globalAlpha = Math.min(1, alpha / w);
+        ctx.beginPath(); ctx.moveTo(0, -size * w); ctx.lineTo(len, 0); ctx.lineTo(0, size * w); ctx.fill();
+      }
+      const head = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 14);
+      head.addColorStop(0, '#fff'); head.addColorStop(.12, '#feffff');
+      head.addColorStop(.25, `hsla(${hue},100%,80%,.52)`); head.addColorStop(1, `hsla(${hue},100%,65%,0)`);
+      ctx.fillStyle = head; ctx.fillRect(-16, -16, 32, 32);
+      ctx.fillStyle = tail;
+      for (let j = 0; j < 18; j++) {
+        const u = noise(j, seed);
+        ctx.globalAlpha = alpha * (1 - u) * .8;
+        ctx.fillRect(len * u, (noise(seed, j) - .5) * 24 * u, size * 1.6, size);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // The opening tableau and played keys share this pool of light. Stretch
+  // it horizontally without changing the note's width or vertical falloff.
+  function halo(x, top, width, height, hue) {
+    const light = gradient('light:' + hue, () => {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `hsla(${hue},100%,82%,.92)`);
+      g.addColorStop(.2, `hsla(${hue},100%,60%,.38)`);
+      g.addColorStop(1, `hsla(${hue},100%,50%,0)`);
+      return g;
+    });
+    ctx.setTransform(width * DPR, 0, 0, height * DPR, x * DPR, top * DPR);
+    ctx.fillStyle = light;
+    ctx.fillRect(-1, -1, 2, 1);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function drawRadiance(top, ww, now) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // When the piano is silent, audition the width on one key without
+    // generating a note, sound, or entry on the staff.
+    const sample = !held.size && peekKey === 'rwidth' && now < peekUntil
+      ? (whiteCount === 14 ? (octave + 1) * 12 + 12 : 60) : -1;
+    for (let n = LOW; n <= HIGH; n++) {
+      const on = downBar[n];
+      const fade = on ? 1 : n === sample ? Math.min(1, (peekUntil - now) / 250)
+        : Math.max(0, 1 - (now - releasedAt[n]) / 420) ** 2;
+      if (!fade) continue;
+      const key = keyGeo[n], x = (key.x + key.w / 2) * ww;
+      const velocity = on?.vel ?? lastVel[n], hue = Math.round(hueOf(n, velocity));
+      const width = Math.max(13, ww) * (.56 + 5.4 * S.rwidth ** 1.5);
+      const height = top * (.19 + .15 * feel(velocity));
+      ctx.globalAlpha = Math.min(1, fade * (.47 + .55 * feel(velocity)));
+      halo(x, top, width, height, hue);
+      ctx.globalAlpha *= .68;
+      halo(x, top, width * 1.5, height * .18, hue);
+    }
+    ctx.restore();
+  }
+
+  // Decorative beams are confined to the opening, before interaction.
+  const beams = [[2,.08],[5,.17],[8,.34],[10,.13],[12,.23],[15,.11],[18,.18],[21,.065],
+    [28,.09],[32,.15],[36,.09],[38,.29],[40,.17],[43,.38],[45,.11],[48,.19]];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+  function drawLightBars(top, ww, now) {
+    const time = reducedMotion.matches ? 0 : now * .00025;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [key, height] of beams) {
+      const lane = Math.floor((key + .5) * whiteCount / 52);
+      const x = (lane + .5) * ww, hue = S.hue + S.spread * key / 52;
+      const h = top * height * (1 + .14 * Math.sin(time + key));
+      const w = Math.max(2, W / 52 * .28);
+      const beam = gradient('beam:' + hue, () => {
+        const g = ctx.createLinearGradient(0, 0, 0, -1);
+        g.addColorStop(0, `hsla(${hue},100%,80%,.94)`);
+        g.addColorStop(.5, `hsla(${hue},100%,65%,.45)`);
+        g.addColorStop(1, `hsla(${hue},100%,60%,0)`);
+        return g;
+      });
+      ctx.setTransform(w * DPR, 0, 0, h * DPR, x * DPR, top * DPR);
+      ctx.fillStyle = beam;
+      ctx.globalAlpha = .09; ctx.fillRect(-2.5,-1,5,1);
+      ctx.globalAlpha = .28; ctx.fillRect(-.6,-1,1.2,1);
+      ctx.globalAlpha = .8; ctx.fillRect(-.18,-1,.36,1);
+      halo(x, top, 6 * w, h * .74, hue);
+      ctx.fillStyle = `hsl(${hue},100%,78%)`;
+      for (let i = 0; i < 80; i++) {
+        const p = (i * PHI + key + time * (.4 + (i % 5) * .11)) % 1;
+        const dx = Math.cos(i * 121 + key) * (1 + i % 13) * (.2 + p) * w * .62;
+        const r = i % 9 === 0 ? 2 : 1;
+        ctx.globalAlpha = (1 - p) ** 2;
+        ctx.fillRect(x + dx, top - h * p * 1.4, r, r);
+      }
+    }
+    ctx.restore();
+  }
+
   // ---------- Render ----------
-  const cores = []; // bar cores waiting to be drawn this frame, eight values each
-  const barPath = (off, x, y, w, h, r) => { off ? wavyRect(bctx, x, y, w, h, r, off) : bctx.roundRect(x, y, w, h, r); };
+  const cores = []; // Classic cores waiting to be drawn this frame, seven values each
   let last = performance.now();
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
-    const ww = W / WHITES;
+    const ww = W / whiteCount;
     const kh = H * S.keys, keyTop = H - kh;
     const pps = S.speed * H; // pixels per second
     // Dissolve: each bar fades out over dZone above its own line, near Dissolve height
@@ -2279,10 +3652,16 @@
       return g;
     });
     ctx.fillRect(0, 0, W, H);
+    if (S.sky) drawSky(keyTop);
+    if (S.nebula) drawNebula(keyTop);
+    if (S.aurora) drawAurora(keyTop, now);
+    if (S.meteors) drawMeteors(keyTop, now);
+    if (S.storm) drawStorm(keyTop, now);
+    else bolt = null;
     drawImage(keyTop);
 
     // Octave guide lines
-    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    ctx.fillStyle = 'rgba(210,218,255,0.022)';
     for (let n = LOW; n <= HIGH; n++) if (n % 12 === 0) ctx.fillRect(keyGeo[n].x * ww, 0, 1, keyTop);
 
     if (micOn) listen(now);
@@ -2302,6 +3681,8 @@
       try { drawGeometry(dt, now, keyTop); } finally { ctx = main; }
     } else drawGeometry(dt, now, keyTop);
     drawWeather(dt, now, keyTop);
+    if (intro && S.sky && !bgImage && S.nmode === 1 && S.stype !== 2) drawLightBars(keyTop, ww, now);
+    if (S.radiant) drawRadiance(keyTop, ww, now);
 
     // Bars
     bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -2310,34 +3691,27 @@
     bctx.beginPath(); bctx.rect(0, 0, W, keyTop); bctx.clip();
     bctx.globalCompositeOperation = 'lighter';
     cores.length = 0;
+    let hasBars = false;
     if (!fastGlow) bctx.shadowBlur = S.glow * 34 * DPR;
     for (let i = bars.length - 1; i >= 0; i--) {
       const b = bars[i], g = keyGeo[b.note];
       // Bars are only drawn in the Note visualizer. Elsewhere a bar lasts as long as its key is down.
-      if (modeOf(b) !== 1) { if (b.end != null) bars.splice(i, 1); continue; }
-      let yTop = keyTop - (now - b.start) / 1000 * pps;
+      if (modeOf(b) !== 1) {
+        if (b.smear) { b.smear.end = now; b.smear = null; }
+        if (b.end != null) bars.splice(i, 1);
+        continue;
+      }
+      const head = keyTop - (now - b.start) / 1000 * pps;
       const yBot = b.end == null ? keyTop : keyTop - (now - b.end) / 1000 * pps;
       const dLine = keyTop * (1 - Math.min(1, Math.max(0.02, S.dheight + b.jh * 0.05))), dGone = dLine - dZone;
       if (yBot < (dOn ? dGone : -40)) { if (b.smear) b.smear.end ??= now; bars.splice(i, 1); continue; }
-      if (dOn) yTop = Math.max(yTop, dGone); // nothing of it is left past the fade
+      const yTop = dOn ? Math.max(head, dGone) : head;
+      hasBars = true;
       const kw = g.w * ww, w = Math.max(2, kw * S.width * girth(b.vel));
       const x = g.x * ww + (kw - w) / 2;
       const h = Math.max(yBot - yTop, 3);
       const r = Math.min(w / 2, h / 2) * S.round;
       const ve = feel(b.vel), light = 48 + ve * 22;
-
-      // Wiggle: a wave runs along the bar so every part of it sways side to side as it climbs.
-      // It eases in from zero at the key, so the bar still leaves from the key it belongs to.
-      // With the Fire strip the bar is a column of flame: its sides sway a touch, more so
-      // the further up from its base.
-      const amp = S.wiggle * ww * 1.3, phase = b.note * 0.9, flame = S.stype === 2, famp = w * 0.04;
-      const off = amp > 0.05 || flame ? y => {
-        const d = keyTop - y;
-        let o = amp > 0.05 ? amp * Math.min(1, d / (ww * 3)) * Math.sin(d * 0.028 + now * 0.005 + phase) : 0;
-        if (flame) o += famp * Math.min(1, (yBot - y) / (ww * 4)) *
-          (0.6 * Math.sin(y * 0.03 + now * 0.004 + phase) + 0.4 * Math.sin(y * 0.07 - now * 0.006 + phase * 2));
-        return o;
-      } : null;
 
       // Shed particles along the bar; the rate tapers with height but never reaches zero
       if (S.shed > 0) {
@@ -2350,7 +3724,7 @@
           for (let k = Math.floor(want + Math.random()); k > 0; k--) {
             const sy = y0 + Math.random() * len;
             spawn(
-              x + Math.random() * w + (off ? off(sy) : 0),
+              x + Math.random() * w,
               sy,
               (Math.random() - 0.5) * 60 * S.pspread * S.pspeed,
               (Math.random() * 70 - 15) * S.pspeed,
@@ -2370,52 +3744,71 @@
           const hue = hueOf(b.note, b.vel), sp = Math.max(0, S.sspread * (1 + b.js * 0.2));
           for (let k = Math.floor(want + Math.random()); k > 0; k--) {
             const sy = o0 + Math.random() * (o1 - o0);
-            puff(x + Math.random() * w + (off ? off(sy) : 0), sy, -pps * (0.3 + Math.random() * 0.3), w, hue + (Math.random() - 0.5) * 20, sp);
+            puff(x + Math.random() * w, sy, -pps * (0.3 + Math.random() * 0.3), w, hue + (Math.random() - 0.5) * 20, sp);
           }
         }
-        if (b.smear) b.smear.end ??= now;
       }
 
-      // Reaching the top of the screen: spread a little left and right, then fade once the tail is through
-      if (yTop <= 0 && !dOn) {
+      // A preset can change speed or dissolve while a note touches the top.
+      // Fade its glow whenever the bar leaves that edge, even mid-note.
+      if (yTop <= 0 && yBot > 0 && !dOn) {
         if (!b.smear) smears.push(b.smear = { w, hue: hueOf(b.note, b.vel) | 0, start: now, end: null });
-        if (yBot > 0) b.smear.x = x + w / 2 + (off ? off(0) : 0);
-        else b.smear.end ??= now;
+        b.smear.x = x + w / 2;
+      } else if (b.smear) {
+        b.smear.end = now;
+        b.smear = null;
       }
 
       if (!fastGlow) bctx.shadowColor = colorOf(b.note, 60, 1, b.vel);
-      if (dOn) { // solid up to the line, then fading out to nothing at dGone
-        const fg = bctx.createLinearGradient(0, dLine, 0, dGone);
-        fg.addColorStop(0, colorOf(b.note, light, 0.92, b.vel)); fg.addColorStop(1, colorOf(b.note, light, 0, b.vel));
-        bctx.fillStyle = fg;
-      } else if (flame) { // white-hot at the base, the note's flame colour, then deep red at the tip
+      // A shared palette keeps every strand and facet in the note's register
+      // and fades all of them together at this particular note's dissolve line.
+      const flame = S.stype === 2, hue = hueOf(b.note, b.vel);
+      const ink = (shift, lift, alpha = 1) => {
+        const tint = hue + shift * (flame ? .3 : 1), l = light + lift - (g.black ? 10 : 0);
+        const pigment = `hsla(${tint}, 95%, ${l}%, ${alpha})`;
+        if (dOn) {
+          const fg = bctx.createLinearGradient(0, dLine, 0, dGone);
+          fg.addColorStop(0, pigment); fg.addColorStop(1, `hsla(${tint}, 95%, ${l}%, 0)`);
+          return fg;
+        }
+        if (!flame) return pigment;
         const fg = bctx.createLinearGradient(0, yBot, 0, yTop);
-        fg.addColorStop(0, 'hsla(50, 100%, 80%, 0.95)');
-        fg.addColorStop(0.3, colorOf(b.note, light, 0.92, b.vel));
-        fg.addColorStop(1, 'hsla(2, 100%, 36%, 0.85)');
-        bctx.fillStyle = fg;
-      } else bctx.fillStyle = colorOf(b.note, light, 0.92, b.vel);
-      bctx.beginPath(); barPath(off, x, yTop, w, h, r); bctx.fill();
+        fg.addColorStop(0, `hsla(50, 100%, ${80 + lift}%, ${alpha})`);
+        fg.addColorStop(.3, pigment);
+        fg.addColorStop(1, `hsla(2, 100%, ${36 + lift}%, ${alpha})`);
+        return fg;
+      };
+      if (S.nstyle) {
+        bctx.save();
+        const age = reducedMotion.matches ? 0 : (now - b.start) / 1000;
+        const phase = b.note * GOLDEN;
+        if (S.nstyle === 1) drawHelix(x, head, w, yTop + h, ink, phase + age * 3.2);
+        else drawCrystal(x, head, w, yTop + h, ink, phase + age * 1.8);
+        bctx.restore();
+        continue;
+      }
+      bctx.fillStyle = ink(0, 0, .92);
+      bctx.beginPath(); bctx.roundRect(x, yTop, w, h, r); bctx.fill();
 
       // The bright core goes on after the glow, so the glow keeps the bar's colour
       const cw = w * 0.42;
-      cores.push(off, x + (w - cw) / 2, yTop + r * 0.5, cw, Math.max(h - r, 1), cw / 2 * S.round, 0.16 + ve * 0.2, dOn ? dLine : NaN);
+      cores.push(x + (w - cw) / 2, yTop + r * 0.5, cw, Math.max(h - r, 1), cw / 2 * S.round, 0.16 + ve * 0.2, dOn ? dLine : NaN);
     }
     bctx.shadowBlur = 0;
-    if (fastGlow && S.glow > 0 && cores.length) glowBars();
+    if (fastGlow && S.glow > 0 && hasBars) glowBars();
     const coreRGB = S.stype === 2 ? '255,236,170' : '255,255,255'; // a flame burns yellow at its heart
-    for (let i = 0; i < cores.length; i += 8) {
-      const a = cores[i + 6], line = cores[i + 7];
+    for (let i = 0; i < cores.length; i += 7) {
+      const a = cores[i + 5], line = cores[i + 6];
       if (line === line) { // a dissolving bar's core fades with it
         const fg = bctx.createLinearGradient(0, line, 0, line - dZone);
         fg.addColorStop(0, `rgba(${coreRGB},${a})`); fg.addColorStop(1, `rgba(${coreRGB},0)`);
         bctx.fillStyle = fg;
       } else bctx.fillStyle = `rgba(${coreRGB},${a})`;
-      bctx.beginPath(); barPath(cores[i], cores[i + 1], cores[i + 2], cores[i + 3], cores[i + 4], cores[i + 5]); bctx.fill();
+      bctx.beginPath(); bctx.roundRect(cores[i], cores[i + 1], cores[i + 2], cores[i + 3], cores[i + 4]); bctx.fill();
     }
     bctx.restore();
 
-    // Bars cover the backdrop instead of adding to it, so nothing shows through them
+    // Composite the bars at their own opacity so the backdrop shows through glass.
     ctx.drawImage(barCanvas, 0, 0, W, H);
     if (smoke.length) drawSmoke(dt, now);
 
@@ -2424,7 +3817,7 @@
     for (let n = LOW; n <= HIGH; n++) {
       const on = downBar[n];
       if (!on && flash[n] < 0.01) continue;
-      if (modeAt(n) > 0) { // Off lights the key itself and nothing above it
+      if (!S.radiant && modeAt(n) > 0) { // The default impact flash
         const g = keyGeo[n], cx = (g.x + g.w / 2) * ww;
         const power = (on ? 0.55 : 0) + flash[n] * 0.6;
         const rad = ww * (2.2 + flash[n] * 2.5) * (0.4 + S.glow);
@@ -2452,27 +3845,6 @@
       p.life -= dt;
       if (p.life <= 0) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
       const a = p.life / p.max;
-      if (p.t === 1) { // Flame: buoyant, it rises on its own and flickers side to side as it cools
-        p.vx += (Math.random() - 0.5) * 320 * S.pspread * S.pspeed * dt;
-        p.vx *= Math.pow(0.3, dt);
-        p.vy = p.vy * Math.pow(0.5, dt) - 150 * S.pspeed * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        const r = p.size * (0.55 + 0.45 * a + 1.4 * a * (1 - a)), d = r * 4.6, dh = d * FH / FW * (1 + Math.min(0.6, Math.abs(p.vy) / 400));
-        ctx.globalAlpha = Math.min(1, a * 1.6);
-        ctx.drawImage(flameSprites, Math.min(FLAME_STEPS - 1, (1 - a) * FLAME_STEPS | 0) * FW, 0, FW, FH, p.x - d / 2, p.y - dh * 0.66, d, dh);
-        continue;
-      }
-      if (p.t === 2) { // Water: thrown up, it falls back under gravity and is gone once it reaches the keys
-        p.vx += (Math.random() - 0.5) * 60 * S.pspread * S.pspeed * dt;
-        p.vx *= Math.pow(0.6, dt);
-        p.vy += 650 * S.pspeed * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.vy > 0 && p.y > keyTop) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
-        const d = p.size * 1.15 * CELL / DOT, dh = d * (1 + Math.min(1.6, Math.abs(p.vy) / 450));
-        ctx.globalAlpha = Math.min(1, a * 3) * 0.85;
-        ctx.drawImage(dropSprites, Math.min(DROP_TONES - 1, a * DROP_TONES | 0) * CELL, 0, CELL, CELL, p.x - d / 2, p.y - dh / 2, d, dh);
-        continue;
-      }
       p.vx += (Math.random() - 0.5) * 240 * S.pspread * S.pspeed * dt;
       p.vy *= Math.pow(0.35, dt);
       p.x += p.vx * dt; p.y += p.vy * dt;
@@ -2521,7 +3893,8 @@
       for (let n = LOW; n <= HIGH; n++) if (!keyGeo[n].black && !downBar[n]) whiteKey(keyGeo[n].x * ww);
       ctx.fillStyle = gradient(`white:${keyTop}:${H}`, () => {
         const kg = ctx.createLinearGradient(0, keyTop, 0, H);
-        kg.addColorStop(0, '#c9ccd6'); kg.addColorStop(0.12, '#f3f4f8'); kg.addColorStop(1, '#ffffff');
+        kg.addColorStop(0, '#a8acc6'); kg.addColorStop(.14, '#d1d4e5');
+        kg.addColorStop(.75, '#f6f6fc'); kg.addColorStop(.95, '#eeeff6'); kg.addColorStop(1, '#c5c6d5');
         return kg;
       });
       ctx.fill();
@@ -2530,18 +3903,35 @@
       for (let n = LOW; n <= HIGH; n++) if (keyGeo[n].black && !downBar[n]) blackKey(keyGeo[n].x * ww, keyGeo[n].w * ww);
       ctx.fillStyle = gradient(`black:${keyTop}:${bh}`, () => {
         const kg = ctx.createLinearGradient(0, keyTop, 0, keyTop + bh);
-        kg.addColorStop(0, '#0b0c11'); kg.addColorStop(0.85, '#23252f'); kg.addColorStop(1, '#0b0c11');
+        kg.addColorStop(0, '#090a12'); kg.addColorStop(.82, '#1d1e2b');
+        kg.addColorStop(.9, '#343545'); kg.addColorStop(.93, '#11111b'); kg.addColorStop(1, '#090a11');
         return kg;
       });
+      ctx.shadowBlur = 4 * DPR; ctx.shadowOffsetY = 3 * DPR; ctx.shadowColor = '#07071799';
       ctx.fill();
+      ctx.shadowBlur = ctx.shadowOffsetY = 0;
       lightKeys(true);
+      if (ww >= 12 && kh > 48) {
+        ctx.font = `500 ${Math.min(12, ww * .55)}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#595972';
+        for (let n = 24; n <= HIGH; n += 12) ctx.fillText('C' + (n / 12 - 1), (keyGeo[n].x + .5) * ww, H - kh * .11);
+      }
+      if (typing && !smallScreen.matches && ww >= 11 && kh >= 44) {
+        ctx.font = `600 ${Math.min(12, ww * .55)}px system-ui`;
+        ctx.textAlign = 'center';
+        for (let i = 0; i < letters.length; i++) {
+          const g = keyGeo[(octave + 1) * 12 + i];
+          ctx.fillStyle = g.black ? '#f7f5ff' : '#30244d';
+          ctx.fillText(letters[i], (g.x + g.w / 2) * ww, keyTop + kh * (g.black ? .5 : .765));
+        }
+      }
       ctx.restore();
       // Felt strip
       if (S.stype === 0) {
         ctx.fillStyle = gradient(`strip:${S.hue}:${S.spread}:${W}`, () => {
           const strip = ctx.createLinearGradient(0, 0, W, 0);
-          strip.addColorStop(0, `hsl(${S.hue}, 90%, 55%)`);
-          strip.addColorStop(1, `hsl(${S.hue + S.spread}, 90%, 55%)`);
+          for (let i = 0; i <= 12; i++) strip.addColorStop(i / 12, `hsl(${S.hue + S.spread * i / 12}, 100%, 70%)`);
           return strip;
         });
         ctx.shadowColor = `hsl(${S.hue + S.spread / 2}, 100%, 60%)`;
@@ -2555,7 +3945,8 @@
 
     // While Hue or Color spread is being dragged, the strip grows into a tall band: one slice per
     // key in the colour that key plays (or soft to loud, left to right, when colouring by velocity)
-    peek += ((now < peekUntil ? 1 : 0) - peek) * (1 - Math.exp(-dt * 12));
+    const peekColor = now < peekUntil && (peekKey === 'hue' || peekKey === 'spread');
+    peek += ((peekColor ? 1 : 0) - peek) * (1 - Math.exp(-dt * 12));
     panel.classList.toggle('peek', now < peekUntil);
     if (peek > 0.01) {
       const band = peek * Math.max(48, H * 0.08), count = HIGH - LOW + 1;
@@ -2574,7 +3965,20 @@
   requestAnimationFrame(frame);
 
   // ---------- UI chrome ----------
-  const togglePanel = () => { panel.hidden = !panel.hidden; };
+  const panelBtn = document.getElementById('toggle');
+  function showPanel(open) {
+    if (open && !library.hidden) showLibrary(false);
+    panel.hidden = !open;
+    panelBtn.setAttribute('aria-expanded', open);
+    if (open) clampFloat();
+    layoutStage();
+  }
+  function openTab(name) {
+    showPanel(true);
+    searchBox.value = ''; runSearch(); setTab(name);
+    railBtns[name].focus();
+  }
+  const togglePanel = () => showPanel(panel.hidden);
 
   // A loose panel sits where it was dragged, at the size it was given, and remembers both
   const FLOAT_STORE = 'rach-viz-panel';
@@ -2605,6 +4009,7 @@
       panel.style.left = panel.style.top = panel.style.width = panel.style.height = '';
     }
     panel.classList.toggle('float', on);
+    layoutStage();
     detachBtn.textContent = on ? 'Dock' : 'Detach';
     detachBtn.title = on ? 'Put the panel back in the corner' : 'Pull the panel loose to move and resize it';
     clampFloat();
@@ -2639,38 +4044,73 @@
   let sizeTimer;
   new ResizeObserver(() => { clearTimeout(sizeTimer); sizeTimer = setTimeout(saveFloat, 200); }).observe(panel);
   addEventListener('resize', clampFloat);
+  const fs = document.getElementById('fs');
   const toggleFs = () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen().catch(() => {});
+    else if (document.fullscreenEnabled) document.documentElement.requestFullscreen().catch(() => notify('Fullscreen unavailable.'));
+    else notify('Fullscreen is unavailable in this browser.');
   };
-  document.getElementById('toggle').onclick = togglePanel;
-  document.getElementById('fs').onclick = toggleFs;
+  document.addEventListener('fullscreenchange', () => {
+    fs.title = document.fullscreenElement ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
+    fs.setAttribute('aria-label', fs.title);
+    wake();
+  });
+  panelBtn.onclick = togglePanel;
+  document.getElementById('closePanel').onclick = () => { showPanel(false); panelBtn.focus(); };
+  fs.onclick = toggleFs;
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'n' || e.key === 'N') toggleNotes();
-    if (e.key === 'm' || e.key === 'M') toggleClick();
-    if (e.key === 'f' || e.key === 'F') toggleFs();
-    if (e.key === 'h' || e.key === 'H') togglePanel();
-    if (e.key === 'r' || e.key === 'R') randomize();
-    // A number opens that tab; / jumps to the search box
-    const n = +e.key;
-    if (n >= 1 && n <= TABS.length) { panel.hidden = false; setTab(TABS[n - 1][0]); }
-    if (e.key === '/') { e.preventDefault(); panel.hidden = false; searchBox.focus(); searchBox.select(); }
+    wake();
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input[type=text]')) return;
+    const key = e.key.toLowerCase();
+    if (key === 'escape') {
+      if (!library.hidden) showLibrary(false);
+      else if (!panel.hidden) showPanel(false);
+      else if (typing) toggleTyping();
+      else if (demo) stopDemo();
+      return;
+    }
+    if (typing && key.length === 1) {
+      const index = letters.indexOf(key.toUpperCase());
+      if (index >= 0) {
+        e.preventDefault();
+        if (!e.repeat) playKey(e.code, (octave + 1) * 12 + index);
+        return;
+      }
+      if (key === 'z' || key === 'x') {
+        if (!e.repeat) octave = Math.min(6, Math.max(1, octave + (key === 'x' ? 1 : -1)));
+        layoutKeys();
+        notify('Computer keys · C' + octave + ' – C' + (octave + 1));
+        return;
+      }
+    }
+    if (e.repeat) return;
+    if (key === 'p') toggleTyping();
+    if (key === 'n') toggleNotes();
+    if (key === 'm') toggleClick();
+    if (key === 'f') toggleFs();
+    if (key === 'h') togglePanel();
+    if (key === 'r') randomize();
+    const n = +key;
+    if (n >= 1 && n <= TABS.length) openTab(TABS[n - 1][0]);
+    if (key === '/') { e.preventDefault(); showPanel(true); searchBox.focus(); searchBox.select(); }
   });
   canvas.addEventListener('dblclick', e => { if (noteAt(e.clientX, e.clientY) == null) toggleFs(); });
 
-  // Hide the UI and cursor when the mouse rests
+  // Keep the controls discoverable until someone is actually performing.
   let idleTimer;
-  const wake = () => {
+  function wake() {
     document.body.classList.remove('idle');
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
-      if (!document.querySelector('.ui:hover, #notes:hover, #panel input[type=text]:focus')) document.body.classList.add('idle');
-    }, 3000);
-  };
-  addEventListener('pointermove', wake);
-  addEventListener('pointerdown', wake);
+      const performing = demo || held.size || dot.classList.contains('on') || micOn;
+      if (!document.fullscreenElement && (!performed || !performing)) return;
+      if (!panel.hidden || !library.hidden || typing) return;
+      if (!document.querySelector('.ui:hover, #notes:hover, .ui :focus-visible')) document.body.classList.add('idle');
+    }, 3500);
+  }
+  for (const type of ['pointermove', 'pointerdown', 'focusin']) addEventListener(type, wake);
   wake();
+
 
   // ---------- Click track ----------
   // A metronome, its first beat in each bar pitched higher. While it runs, the notes window's
@@ -3025,6 +4465,7 @@
   function setNotes(on) {
     notesUi.on = on; saveNotesUi();
     notesFrame.hidden = !on;
+    document.getElementById('notesBtn').setAttribute('aria-expanded', on);
     if (on) { placeNotes(); notesSettingsChanged(); }
   }
   const toggleNotes = () => setNotes(!notesUi.on);
