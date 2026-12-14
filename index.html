@@ -176,7 +176,7 @@
   #panel.searching .page > h2 { display: block; margin: 4px 0 10px; font-size: .94rem; }
   #nofind { color: var(--muted); padding: 6px 0 16px; }
 
-  /* Keep the two color sliders visible during live previews. */
+  /* Keep the active slider visible over the stage during live previews. */
   #panel.peek { background: none; border-color: transparent; box-shadow: none; backdrop-filter: none; }
   #panel.peek :not(.live, .live *, :has(.live)) { opacity: 0; }
   #panel.peek .live { background-color: var(--surface); box-shadow: 0 0 0 8px var(--surface); border-radius: 4px; }
@@ -524,7 +524,8 @@
       { key: 'glow',      label: 'Glow',            min: 0,    max: 1,   step: 0.01, def: 0.6 },
     ] },
     { tab: 'Keys', title: 'Keyboard', controls: [
-      { key: 'lightbars', label: 'Light bars', def: 1, names: ['Off', 'Intro', 'Always'] },
+      { key: 'radiant', label: 'Radiant glow', def: 0, names: ['Off', 'On'] },
+      { key: 'rwidth', label: 'Glow width', min: 0, max: 1, step: .01, def: .45, when: () => S.radiant },
       { key: 'keys',      label: 'Keyboard height', min: 0,    max: 0.3, step: 0.005, def: 0.16 },
     ] },
     // The strip along the top of the keys: plain felt, an LED band, or a bed of fire. Played keys
@@ -562,7 +563,7 @@
       { key: 'gshape', label: 'Shape', def: 13, names: {
         0: 'Star weave', 1: 'Lotus', 2: 'Lattice', 3: 'Flower of Life', 4: "Metatron's Cube", 5: 'Mystic Rose',
         6: 'Torus', 9: 'Circle of fifths', 10: 'Platonic solids', 13: 'Resonance',
-        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot',
+        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot', 17: 'Orrery', 18: 'Nautilus',
       } },
       { key: 'gcomplex',  label: 'Complexity',      min: 1,    max: 10,  step: 1,    def: 5 },
       { key: 'gsize',     label: 'Size',            min: 0.3,  max: 2,   step: 0.01, def: 1 },
@@ -572,7 +573,9 @@
       { key: 'gsat',      label: 'Saturation',      min: 0,    max: 1,   step: 0.01, def: 0.8, when: () => uses(0, 1, 3) },
     ] },
     { tab: 'Backdrop', title: 'Atmosphere', controls: [
-      { key: 'sky', label: 'Starlight', min: 0, max: 1, step: 1, def: 1, names: ['Off', 'On'] },
+      { key: 'sky', label: 'Starlight', def: 1, names: ['Off', 'On'] },
+      { key: 'nebula', label: 'Nebula', min: 0, max: 1, step: .01, def: 0 },
+      { key: 'aurora', label: 'Northern lights', min: 0, max: 1, step: .01, def: 0 },
     ] },
     // Draw speed and Fade time apply to When played and Wireframe.
     { tab: 'Backdrop', title: 'Reaction', controls: [
@@ -611,6 +614,7 @@
     ] },
   ];
   const CONTROLS = GROUPS.flatMap(g => g.controls);
+  let intro = true;
   const STORE = 'rach-viz-settings';
   const S = {};
   CONTROLS.forEach(c => S[c.key] = c.def);
@@ -618,7 +622,6 @@
     const previous = JSON.parse(localStorage.getItem(STORE));
     if (previous) {
       S.sky = 0;
-      S.lightbars = previous.sky ? 1 : 0;
       for (const { key } of CONTROLS) if (Number.isFinite(previous[key])) S[key] = previous[key];
     }
   } catch {}
@@ -628,8 +631,8 @@
   // notes window's drawer; set() moves every copy.
   const inputs = {}, sections = {}, drawerSections = {};
   const drawer = document.getElementById('notesSettings');
-  const changed = () => { save(); dropHash(); syncRows(); syncLook(); clickSettingsChanged(); notesSettingsChanged(); };
-  let peekUntil = 0, peek = 0; // when the tall colour band should stand until, and how far up it is (0..1)
+  const changed = () => { intro = false; save(); dropHash(); syncRows(); syncLook(); clickSettingsChanged(); notesSettingsChanged(); };
+  let peekUntil = 0, peek = 0, peekKey, peekRow;
   function fillRange(input) {
     const fraction = (input.value - input.min) / (input.max - input.min);
     input.style.setProperty('--value', fraction * 100 + '%');
@@ -665,14 +668,20 @@
         // the range input clamps and snaps to its step
         set = v => { input.value = v; S[c.key] = +input.value; show(); };
         input.addEventListener('input', () => { inputs[c.key].set(+input.value); changed(); });
-        if (c.key === 'hue' || c.key === 'spread') {
-          // The colour band above the keys stands tall while either slider is in hand
-          row.classList.add('live');
-          const hold = () => { peekUntil = Infinity; };
-          const letGo = () => { peekUntil = performance.now() + 900; };
-          input.addEventListener('pointerdown', hold);
-          input.addEventListener('input', () => { if (peekUntil !== Infinity) letGo(); });
-          for (const type of ['pointerup', 'pointercancel', 'change', 'blur']) input.addEventListener(type, letGo);
+        if (['hue', 'spread', 'rwidth', 'aurora', 'nebula'].includes(c.key)) {
+          // Reveal the canvas behind the slider, even on a narrow phone.
+          const previewSlider = until => {
+            peekRow?.classList.remove('live');
+            peekRow = row; peekKey = c.key; peekUntil = until;
+            row.classList.add('live');
+          };
+          const linger = () => previewSlider(performance.now() + 550);
+          input.addEventListener('pointerdown', () => previewSlider(Infinity));
+          input.addEventListener('input', () => { if (peekUntil !== Infinity) linger(); });
+          input.addEventListener('pointerup', linger);
+          for (const type of ['pointercancel', 'blur']) input.addEventListener(type, () => {
+            if (peekRow === row) peekUntil = 0;
+          });
         }
       }
       return { row, set };
@@ -906,10 +915,11 @@
     // Full presets from earlier versions used plain bars and, before Nocturne, a dark sky.
     if (found && params.has('nmode') && params.has('gshape')) {
       if (!params.has('sky')) inputs.sky.set(0);
-      if (!params.has('lightbars')) inputs.lightbars.set(S.sky ? 1 : 0);
-      if (!params.has('nstyle')) inputs.nstyle.set(0);
+      for (const key of ['nstyle', 'radiant', 'rwidth', 'nebula', 'aurora']) {
+        if (!params.has(key)) inputs[key].set(defaults[key]);
+      }
     }
-    if (found) { save(); syncRows(); syncLook(); }
+    if (found) { intro = false; save(); syncRows(); syncLook(); }
     return found > 0;
   }
   // Once the sliders move, the preset in the address bar no longer describes them
@@ -975,17 +985,17 @@
   // local settings like the metronome, sheet music, or panel opacity.
   const looks = [
     ['Nocturne', {}, 'Resonance'],
-    ['Afterglow', { lightbars: 2, nstyle: 1, gopacity: .24, gspin: -.19, particles: .18 }, 'Light bars · Helix'],
-    ['Eclipse', { gshape: 14, hue: 321, spread: 94, gopacity: .52, gsat: .92, lightbars: 0, glow: .82, particles: .22 }, 'Orbital glow'],
-    ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, lightbars: 0, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
-    ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, lightbars: 0, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
-    ['Aurora', { gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Helix · Dissolve'],
-    ['Ember', { gshape: 1, hue: 355, spread: 55, gopacity: .68, gsize: .74, gcomplex: 7, stype: 2, sheight: .22, lightbars: 0 }, 'Lotus · Fire'],
-    ['Moonlight', { gshape: 3, hue: 195, spread: 38, gsize: .68, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Crystal · Snow'],
-    ['Tempest', { gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0, lightbars: 0 }, 'Thunder · Rain'],
-    ['Prism', { gshape: 10, hue: 300, spread: 245, gsize: .78, gcomplex: 10, gopacity: .78, nmode: 2, mmode: 2, sky: 0, lightbars: 0 }, 'Wireframe'],
-    ['Vesper', { gshape: 5, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0, lightbars: 0 }, 'Reveal · Crystal'],
-    ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0, lightbars: 0 }, 'Classic'],
+    ['Afterglow', { radiant: 1, rwidth: .63, nstyle: 1, gopacity: .24, gspin: -.19, particles: .18 }, 'Glow · Helix'],
+    ['Eclipse', { gshape: 14, nebula: .65, hue: 321, spread: 94, gopacity: .52, gsat: .92, glow: .82, particles: .22 }, 'Nebula'],
+    ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
+    ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
+    ['Aurora', { aurora: .78, radiant: 1, gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Northern lights'],
+    ['Ember', { gshape: 18, hue: 355, spread: 55, gopacity: .55, gspin: .25, gcomplex: 7, stype: 2, sheight: .22 }, 'Nautilus · Fire'],
+    ['Moonlight', { gshape: 17, hue: 187, spread: 72, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Orrery · Crystal'],
+    ['Tempest', { gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0 }, 'Thunder · Rain'],
+    ['Prism', { gshape: 10, hue: 300, spread: 245, gsize: .78, gcomplex: 10, gopacity: .78, nmode: 2, mmode: 2, sky: 0 }, 'Wireframe'],
+    ['Vesper', { gshape: 5, nebula: .55, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Reveal · Crystal'],
+    ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0 }, 'Classic'],
   ];
   const lookBtn = document.getElementById('looks'), library = document.getElementById('library');
   const lookName = document.getElementById('lookName');
@@ -1182,11 +1192,12 @@
     }
   }
   // ---------- Note state ----------
-  let preview = true;
+  let performed = false;
   const held = new Map();   // source * 128 + note -> bar
   const bars = [];          // { note, vel, start, end|null }
   const particles = [];
   const flash = new Float32Array(128);
+  const releasedAt = new Float64Array(128).fill(-Infinity);
   const MAX_PARTICLES = 9000;
 
   const lastVel = new Float32Array(128).fill(0.8); // how hard each key was last struck
@@ -1212,8 +1223,8 @@
 
   function noteOn(n, vel = 0.8, source = MIDI) {
     if (n < LOW || n > HIGH) return;
-    if (preview) wake();
-    preview = false;
+    if (!performed) wake();
+    performed = true; intro = false;
     if (demo && source !== DEMO) stopDemo();
     if (typing && smallScreen.matches && source !== LOCAL) toggleTyping();
     const mic = +source === MIC;
@@ -1235,7 +1246,7 @@
   }
   function noteOff(n, source = MIDI) {
     const bar = held.get(n + source * 128);
-    if (bar) { bar.end = performance.now(); held.delete(n + source * 128); notesChanged(n, false); }
+    if (bar) { releasedAt[n] = bar.end = performance.now(); held.delete(n + source * 128); notesChanged(n, false); }
     if (modeFor(+source === MIC) === 0) flash[n] = Math.max(flash[n], 0.7); // with no bar, the key itself fades out
   }
 
@@ -1448,7 +1459,7 @@
         half: new Float32Array(1024 + maxT + 2), yin: new Float32Array(maxT + 2),
         spec: new Float32Array(an.frequencyBinCount), mag: new Float32Array(an.frequencyBinCount),
         bins: binTable(sr, an.fftSize) });
-      preview = false;
+      performed = true; intro = false;
       micOn = true;
       stream.getAudioTracks()[0].onended = stopMic;
       micToggle.setAttribute('aria-pressed', true);
@@ -1635,6 +1646,7 @@
     noteOff(key.note, LOCAL);
   }
   function toggleTyping() {
+    intro = false;
     typing = !typing;
     typingBtn.setAttribute('aria-pressed', typing);
     layoutKeys();
@@ -2047,6 +2059,136 @@
     };
   }
 
+  // Inclined orbits share the same projected tracks with the wire graph.
+  function orrery(t) {
+    const count = lerp(4, 10, t), lines = [];
+    const circles = [.105, .18, .84, .92, .945, 1].map(r => [0, 0, r]);
+    const tracks = Array.from({ length: count }, (_, i) => {
+      const angle = i * GOLDEN, r = .84 - .45 * i / count;
+      const tilt = .29 + .38 * noise(i, 36);
+      const point = a => {
+        const x = r * Math.cos(a), y = r * tilt * Math.sin(a);
+        return [x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle)];
+      };
+      lines.push(...chain(Array.from({ length: 97 }, (_, j) => point(TAU * j / 96))));
+      return { point, angle, r, tilt };
+    });
+    for (let i = 0; i < 12; i++) {
+      const a = TAU * i / 12;
+      lines.push([...polar(a, .84), ...polar(a, 1)]);
+      circles.push([...polar(a, .945), .034]);
+    }
+    return {
+      layers: 1, scale: 1, sym: 12, count: 820, fine: true, lines, circles,
+      paint(c, color, weight) {
+        c.lineWidth = weight * .85;
+        c.strokeStyle = color(.65, 78, .7); c.stroke(this.path);
+        c.lineWidth = weight * 5; c.strokeStyle = color(.35, 65, .085); c.stroke(this.path);
+        for (const [i, track] of tracks.entries()) {
+          c.beginPath();
+          c.ellipse(0, 0, track.r - .018, track.r * track.tilt, track.angle, 0, TAU);
+          c.setLineDash([.004, .027]); c.lineWidth = weight * 1.6;
+          c.strokeStyle = color(i / count, 65); c.stroke();
+        }
+        c.setLineDash([]);
+        c.beginPath();
+        for (let i = 0; i < 240; i++) {
+          const a = TAU * i / 240;
+          c.moveTo(...polar(a, .912)); c.lineTo(...polar(a, i % 5 ? .895 : .85));
+          if (i % 20 === 0) {
+            c.moveTo(...polar(a, .945)); c.lineTo(...polar(a, 1.04));
+            c.moveTo(...polar(a - .04, 1)); c.lineTo(...polar(a, 1.04)); c.lineTo(...polar(a + .04, 1));
+          }
+        }
+        c.lineWidth = weight; c.strokeStyle = color(.08, 78); c.stroke();
+        const sun = c.createRadialGradient(0, 0, 0, 0, 0, .43);
+        for (const [p, l, a] of [[0,100,1],[.16,85,1],[.22,68,.9],[.26,55,.58],[.55,48,.16],[1,40,0]])
+          sun.addColorStop(p, color(.26, l, a));
+        c.fillStyle = sun; c.fillRect(-.43, -.43, .86, .86);
+        for (let j = 0; j < 48; j++) {
+          const a = TAU * j / 48;
+          c.beginPath(); c.moveTo(...polar(a - .045, .07));
+          c.lineTo(...polar(a, j % 6 === 0 ? .33 : .13 + .085 * noise(j, 7)));
+          c.lineTo(...polar(a + .045, .07)); c.fillStyle = color(.12, 92, .75); c.fill();
+        }
+      },
+      animate(time, color, weight) {
+        for (const [i, track] of tracks.entries()) {
+          const a = i * GOLDEN + time * .55 / track.r ** 1.5;
+          const [x, y] = track.point(a), tint = i / (count - 1);
+          const r = (.046 + .018 * Math.cos(4 * i)) * (1 + .32 * Math.sin(a));
+          const trail = ctx.createLinearGradient(x, y, ...track.point(a - 1));
+          trail.addColorStop(0, color(tint, 91)); trail.addColorStop(1, color(tint, 50, 0));
+          ctx.beginPath();
+          for (let k = 0; k <= 32; k++) ctx.lineTo(...track.point(a - k / 32));
+          ctx.strokeStyle = trail; ctx.lineWidth = weight * 2.4; ctx.stroke();
+          const orb = ctx.createRadialGradient(x - r * .3, y - r * .3, 0, x, y, r * 2.7);
+          for (const [u, l, alpha] of [[0,100,1],[.17,65,1],[.34,14,1],[.37,85,1],[.4,55,.35],[1,48,0]])
+            orb.addColorStop(u, color(tint, l, alpha));
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = orb; ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+          ctx.globalCompositeOperation = 'lighter';
+        }
+      },
+    };
+  }
+
+  // Each chamber joins consecutive turns of the same logarithmic spiral.
+  // The bowed ribs meet the next turn exactly at both ends.
+  function nautilus(t) {
+    const bays = lerp(12, 30, t), turns = 3, lines = [];
+    const point = (a, v) => {
+      const r = 1.23 * Math.exp(-.172 * (a + TAU * v));
+      const angle = -a + .47 * Math.sin(v * Math.PI);
+      return [r * Math.cos(angle) - .25, r * Math.sin(angle) + .18];
+    };
+    const rib = a => Array.from({ length: 21 }, (_, k) => point(a, k / 20));
+    const step = TAU / bays;
+    const spine = Array.from({ length: bays * (turns + 1) * 5 + 1 }, (_, i) => point(i * step / 5, 0));
+    lines.push(...chain(spine));
+    for (let i = 0; i <= bays * turns; i++) lines.push(...chain(rib(i * step)));
+    return {
+      layers: 1, scale: 1, sym: 5, count: 835, fine: true, lines,
+      paint(c, color, weight) {
+        c.globalCompositeOperation = 'source-over';
+        for (let i = 0; i < bays * turns; i++) {
+          const a = i * step, tint = .5 + .44 * Math.sin(a + 1.5);
+          const fill = c.createLinearGradient(...point(a, 0), ...point(a, 1));
+          for (const [v, p, light] of [[0,1,79],[.06,tint,42],[.28,.15,15],[.54,tint,38],[.8,.9,61],[1,.1,12]])
+            fill.addColorStop(v, color(p, light));
+          c.beginPath();
+          for (const p of rib(a)) c.lineTo(...p);
+          for (const p of rib(a + step).reverse()) c.lineTo(...p);
+          c.fillStyle = fill; c.fill();
+          for (let j = 0; j < 10; j++) {
+            c.beginPath();
+            for (const p of rib(a + j * step / 10)) c.lineTo(...p);
+            c.lineWidth = weight * (j ? .55 : 2.8);
+            c.strokeStyle = j ? color(tint, 92, .31) : '#080418';
+            c.stroke();
+          }
+        }
+        c.globalCompositeOperation = 'lighter';
+        c.lineWidth = weight * .87; c.strokeStyle = color(.93, 90, .78); c.stroke(this.path);
+        for (let j = 0; j < 4; j++) {
+          c.beginPath();
+          for (let i = 0; i < spine.length; i++) c.lineTo(...point(i * step / 5, .012 * j));
+          c.strokeStyle = color(.9, 79, .6); c.stroke();
+        }
+      },
+      animate(time, color, weight) {
+        for (let i = 0; i < bays * turns; i++) {
+          const a = i * step, pulse = (.5 + .5 * Math.sin(a * 2 - time * 2)) ** 6;
+          const r = .018 * Math.exp(-.14 * a) + weight * .6;
+          const [x, y] = point(a, .07);
+          ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+          ctx.fillStyle = color(.97, 94, .5 + pulse); ctx.fill();
+          ctx.lineWidth = 4 * r; ctx.strokeStyle = color(.65, 75, pulse * .38); ctx.stroke();
+        }
+      },
+    };
+  }
+
   // A rosette of elliptical loops. The centre line of each petal is also the
   // path for Wireframe and When played. The extra fine contours are for the halo.
   function resonance(t) {
@@ -2106,6 +2248,8 @@
     14: eclipse,
     15: cathedral,
     16: fluxKnot,
+    17: orrery,
+    18: nautilus,
   };
   // Strokes that are copies of each other under the figure's symmetry sit at the same distance
   // from the centre and have the same size. Each such set is an orbit: one ring of matching strokes.
@@ -3143,8 +3287,145 @@
     ctx.drawImage(sky, 0, 0);
   }
 
-  // Ambient light bars never trigger notes, sound or staff entries.
-  // In the two-octave view snap the beams to the visible white keys.
+  // A warped noise field makes the fine filaments and dust lanes. Generate
+  // the density map just once, then recolor it when the palette changes.
+  function makeDust() {
+    const w = 720, h = 420, field = document.createElement('canvas');
+    field.width = w; field.height = h;
+    const c = field.getContext('2d'), pixels = c.createImageData(w, h);
+    const grid = Float32Array.from({ length: 256 * 256 }, (_, i) => noise(i, 29) - .5);
+    function sample(x, y) {
+      const i = Math.floor(x), j = Math.floor(y);
+      const a = j & 255, b = (j + 1) & 255, l = (i & 255) * 256, r = ((i + 1) & 255) * 256;
+      x -= i; y -= j;
+      x *= x * (3 - 2 * x); y *= y * (3 - 2 * y);
+      return (grid[l + a] * (1 - x) + grid[r + a] * x) * (1 - y)
+        + (grid[l + b] * (1 - x) + grid[r + b] * x) * y;
+    }
+    function cloud(x, y) {
+      let value = 0;
+      for (let i = 0, amp = 1; i < 7; i++, amp *= .54) {
+        value += amp * sample(x, y);
+        const u = 1.71 * x - 1.17 * y;
+        y = 1.17 * x + 1.71 * y; x = u;
+      }
+      return value;
+    }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x = i / w, y = j / h;
+      const warp = cloud(x * 4, y * 3);
+      const gas = cloud(6 * x + warp, 4 * y - warp);
+      const lane = y - .84 + .69 * x + .24 * warp + .12 * gas;
+      const edge = Math.abs(lane) + .1 * gas;
+      const mist = .36 * Math.exp(-15 * lane * lane) + .68 * Math.exp(-90 * edge * edge);
+      const density = Math.max(0, mist * (.65 + gas) + .06 * warp);
+      const k = (j * w + i) * 4;
+      pixels.data[k] = pixels.data[k + 1] = pixels.data[k + 2] = 255;
+      pixels.data[k + 3] = 255 * density;
+    }
+    c.putImageData(pixels, 0, 0);
+    return field;
+  }
+
+  let dust;
+  const nebula = document.createElement('canvas');
+  function drawNebula(top) {
+    dust ||= makeDust();
+    const key = [S.hue, S.spread].join();
+    if (key !== nebula.dataset.key) {
+      nebula.dataset.key = key;
+      nebula.width = dust.width; nebula.height = dust.height;
+      const c = nebula.getContext('2d'), g = c.createLinearGradient(0, 0, dust.width, 0);
+      c.drawImage(dust, 0, 0);
+      c.globalCompositeOperation = 'source-in';
+      for (let j = 0; j <= 10; j++) g.addColorStop(j / 10, `hsl(${S.hue + S.spread * j / 10},94%,60%)`);
+      c.fillStyle = g; c.fillRect(0, 0, dust.width, dust.height);
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = S.nebula * (.72 + .15 * S.greact * live.energy);
+    ctx.drawImage(nebula, 0, 0, W, top);
+    ctx.restore();
+  }
+
+  // Two translucent curtains. Their folds move slowly at different speeds
+  // while the fine rays stay attached to each fold.
+  function drawAurora(top, now) {
+    const time = reducedMotion.matches ? 0 : now * .00014;
+    const count = Math.min(800, Math.ceil(W / 1.65));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.scale(W / count, top);
+    for (let layer = 0; layer < 2; layer++) {
+      const t = time * (layer ? -.7 : 1) + layer * 3;
+      for (let i = 0; i < count; i++) {
+        const x = i / count, phase = x * 9 + t + 1.1 * Math.sin(x * 6.5 - t);
+        const wave = Math.sin(phase) + .36 * Math.sin(phase * 2.4 + t);
+        const fold = .5 + .5 * Math.cos(phase * 3 - t * 2);
+        const bottom = .29 + .17 * layer + wave * .116 + .025 * fold;
+        const height = .32 + fold * .12 + .066 * Math.sin(phase * 7.3 + t);
+        const hue = Math.round(S.hue + S.spread * (.08 + .61 * x + .11 * wave + .18 * layer));
+        ctx.fillStyle = gradient('ray:' + hue, () => {
+          const ray = ctx.createLinearGradient(0, 0, 0, 1);
+          ray.addColorStop(0, `hsla(${hue + 42},90%,52%,0)`);
+          ray.addColorStop(.63, `hsla(${hue + 22},92%,55%,.28)`);
+          ray.addColorStop(.86, `hsla(${hue},100%,62%,.85)`);
+          ray.addColorStop(.9, `hsla(${hue},92%,72%,1)`);
+          ray.addColorStop(1, `hsla(${hue},100%,56%,0)`);
+          return ray;
+        });
+        ctx.globalAlpha = S.aurora * (.19 + fold * .37) * (.5 + .5 * noise(i, layer));
+        ctx.save();
+        ctx.translate(i, bottom - height);
+        ctx.scale(1, height);
+        ctx.fillRect(0, 0, 1.05, 1);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  // The opening tableau and played keys share this pool of light. Stretch
+  // it horizontally without changing the note's width or vertical falloff.
+  function halo(x, top, width, height, hue) {
+    const light = gradient('light:' + hue, () => {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `hsla(${hue},100%,82%,.92)`);
+      g.addColorStop(.2, `hsla(${hue},100%,60%,.38)`);
+      g.addColorStop(1, `hsla(${hue},100%,50%,0)`);
+      return g;
+    });
+    ctx.setTransform(width * DPR, 0, 0, height * DPR, x * DPR, top * DPR);
+    ctx.fillStyle = light;
+    ctx.fillRect(-1, -1, 2, 1);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+
+  function drawRadiance(top, ww, now) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // When the piano is silent, audition the width on one key without
+    // generating a note, sound, or entry on the staff.
+    const sample = !held.size && peekKey === 'rwidth' && now < peekUntil
+      ? (whiteCount === 14 ? (octave + 1) * 12 + 12 : 60) : -1;
+    for (let n = LOW; n <= HIGH; n++) {
+      const on = downBar[n];
+      const fade = on ? 1 : n === sample ? Math.min(1, (peekUntil - now) / 250)
+        : Math.max(0, 1 - (now - releasedAt[n]) / 420) ** 2;
+      if (!fade) continue;
+      const key = keyGeo[n], x = (key.x + key.w / 2) * ww;
+      const velocity = on?.vel ?? lastVel[n], hue = Math.round(hueOf(n, velocity));
+      const width = Math.max(13, ww) * (.56 + 5.4 * S.rwidth ** 1.5);
+      const height = top * (.19 + .15 * feel(velocity));
+      ctx.globalAlpha = Math.min(1, fade * (.47 + .55 * feel(velocity)));
+      halo(x, top, width, height, hue);
+      ctx.globalAlpha *= .68;
+      halo(x, top, width * 1.5, height * .18, hue);
+    }
+    ctx.restore();
+  }
+
+  // Decorative beams are confined to the opening, before interaction.
   const beams = [[2,.08],[5,.17],[8,.34],[10,.13],[12,.23],[15,.11],[18,.18],[21,.065],
     [28,.09],[32,.15],[36,.09],[38,.29],[40,.17],[43,.38],[45,.11],[48,.19]];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -3170,17 +3451,7 @@
       ctx.globalAlpha = .09; ctx.fillRect(-2.5,-1,5,1);
       ctx.globalAlpha = .28; ctx.fillRect(-.6,-1,1.2,1);
       ctx.globalAlpha = .8; ctx.fillRect(-.18,-1,.36,1);
-      const light = gradient('light:' + hue, () => {
-        const g = ctx.createRadialGradient(0,0,0,0,0,1);
-        g.addColorStop(0, `hsla(${hue},100%,82%,.92)`);
-        g.addColorStop(.2, `hsla(${hue},100%,60%,.38)`);
-        g.addColorStop(1, `hsla(${hue},100%,50%,0)`);
-        return g;
-      });
-      ctx.setTransform(6 * w * DPR, 0, 0, h * .74 * DPR, x * DPR, top * DPR);
-      ctx.fillStyle = light;
-      ctx.fillRect(-1,-1,2,1);
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      halo(x, top, 6 * w, h * .74, hue);
       ctx.fillStyle = `hsl(${hue},100%,78%)`;
       for (let i = 0; i < 80; i++) {
         const p = (i * PHI + key + time * (.4 + (i % 5) * .11)) % 1;
@@ -3216,6 +3487,8 @@
     });
     ctx.fillRect(0, 0, W, H);
     if (S.sky) drawSky(keyTop);
+    if (S.nebula) drawNebula(keyTop);
+    if (S.aurora) drawAurora(keyTop, now);
     drawImage(keyTop);
 
     // Octave guide lines
@@ -3239,8 +3512,8 @@
       try { drawGeometry(dt, now, keyTop); } finally { ctx = main; }
     } else drawGeometry(dt, now, keyTop);
     drawWeather(dt, now, keyTop);
-    const intro = preview && !typing && !bgImage && S.nmode === 1 && S.stype !== 2;
-    if (S.lightbars === 2 || (S.lightbars === 1 && intro)) drawLightBars(keyTop, ww, now);
+    if (intro && S.sky && !bgImage && S.nmode === 1 && S.stype !== 2) drawLightBars(keyTop, ww, now);
+    if (S.radiant) drawRadiance(keyTop, ww, now);
 
     // Bars
     bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -3373,7 +3646,7 @@
     for (let n = LOW; n <= HIGH; n++) {
       const on = downBar[n];
       if (!on && flash[n] < 0.01) continue;
-      if (modeAt(n) > 0) { // Off lights the key itself and nothing above it
+      if (!S.radiant && modeAt(n) > 0) { // The default impact flash
         const g = keyGeo[n], cx = (g.x + g.w / 2) * ww;
         const power = (on ? 0.55 : 0) + flash[n] * 0.6;
         const rad = ww * (2.2 + flash[n] * 2.5) * (0.4 + S.glow);
@@ -3501,7 +3774,8 @@
 
     // While Hue or Color spread is being dragged, the strip grows into a tall band: one slice per
     // key in the colour that key plays (or soft to loud, left to right, when colouring by velocity)
-    peek += ((now < peekUntil ? 1 : 0) - peek) * (1 - Math.exp(-dt * 12));
+    const peekColor = now < peekUntil && (peekKey === 'hue' || peekKey === 'spread');
+    peek += ((peekColor ? 1 : 0) - peek) * (1 - Math.exp(-dt * 12));
     panel.classList.toggle('peek', now < peekUntil);
     if (peek > 0.01) {
       const band = peek * Math.max(48, H * 0.08), count = HIGH - LOW + 1;
@@ -3658,7 +3932,7 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       const performing = demo || held.size || dot.classList.contains('on') || micOn;
-      if (!document.fullscreenElement && (preview || !performing)) return;
+      if (!document.fullscreenElement && (!performed || !performing)) return;
       if (!panel.hidden || !library.hidden || typing) return;
       if (!document.querySelector('.ui:hover, #notes:hover, .ui :focus-visible')) document.body.classList.add('idle');
     }, 3500);
