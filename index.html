@@ -106,6 +106,9 @@
   }
   #demo:hover { filter: brightness(1.1); }
   #demo svg { width: 17px; height: 17px; fill: currentColor; stroke: none; }
+  #demoOptions { width: 28px; padding: 0; }
+  #demoOptions svg { width: 16px; }
+  #demoOptions[aria-expanded=true] svg { transform: rotate(180deg); }
   #looks { padding: 7px; font-weight: 600; gap: 11px; }
   #looks svg { width: 16px; height: 16px; color: var(--muted); }
   #looks[aria-expanded=true] svg { transform: rotate(180deg); }
@@ -209,6 +212,8 @@
   .chips label:hover span { background: var(--hover); }
   .chips input:checked + span { background: #c0a6ff24; border-color: #c0a6ff9c; color: #e0d5ff; }
   .chips .tag { flex-basis: 100%; }
+  .chips label:has([name="piece-0"]) { flex: 1 1 100%; min-width: 0; }
+  .chips small { display: block; margin-top: 2px; font-size: .7rem; color: var(--muted); }
   [data-tab=Notes] .chips:has([name^=nmode], [name^=mmode]) label { flex-basis: 46%; }
   .saved, .pair { display: flex; gap: 6px; margin-bottom: 6px; }
   .saved > :first-child { display: block; flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; }
@@ -320,6 +325,10 @@
     #bar #statusText { max-width: 16vw; }
     #brand svg { width: 23px; }
   }
+  @media (width < 360px) {
+    #demo svg { display: none; }
+    #lookName { max-width: calc(100vw - 252px); overflow: hidden; text-overflow: ellipsis; }
+  }
   @media (height < 620px) {
     :root { --header: 54px; --gap: 10px; }
     #dock { padding-block: 4px; }
@@ -374,6 +383,9 @@
   <button id="demo">
     <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 4.6a1.7 1.7 0 0 1 2.6-1.4l12 7.4a1.65 1.65 0 0 1 0 2.8l-12 7.4A1.7 1.7 0 0 1 6 19.4Z"/></svg>
     <span>Play demo</span>
+  </button>
+  <button id="demoOptions" class="icon" aria-label="Choose demo and sound" title="Choose demo and sound (7)" aria-controls="panel" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
   </button>
   <span class="divider"></span>
   <button id="looks" aria-expanded="false" aria-controls="library" title="Choose a visual preset">
@@ -454,6 +466,9 @@
   </div>
 </div>
 
+<script>window.demoScores = [];</script>
+<script src="scores/rachmaninoff-op23-10.js"></script>
+<script src="scores/moonlight.js"></script>
 <script>
 (() => {
   'use strict';
@@ -464,6 +479,23 @@
   let micOn = false;
   const uses = (...ms) => ms.includes(S.nmode) || (micOn && ms.includes(S.mmode));
   const NOTE_MODES = ['Off', 'Note visualizer', 'Wireframe', 'Thunder'];
+  const scores = window.demoScores;
+  const demoOptions = document.getElementById('demoOptions');
+  // A sustained tone and a shorter strike that grows with playing velocity.
+  const instruments = [
+    { name: 'Piano', attack: .006, layers: [
+      { harmonics: [0, 1, .42, .19, .06, .035], detune: -1, decay: 1.55 },
+      { harmonics: [0, .6, .35, .25, .28, .11, .07, .04, .03], detune: 3, decay: .22 },
+    ] },
+    { name: 'Felt', attack: .018, layers: [
+      { harmonics: [0, 1, .14, .035], detune: -1, decay: 1.2 },
+      { harmonics: [0, 1, .28, .09, .03], detune: 1, decay: .12 },
+    ] },
+    { name: 'Bells', attack: .003, layers: [
+      { harmonics: [0, 1, .08, .02, .12], decay: 2.2 },
+      { harmonics: [0, 1, .22, .08], ratio: 2.76, decay: .38 },
+    ] },
+  ];
   // The panel's tabs, in rail order. Each group below is a section within one of them.
   const TABS = [
     ['Notes', '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'],
@@ -589,6 +621,13 @@
       { key: 'iblur',     label: 'Blur',            min: 0,    max: 1,   step: 0.01, def: 0 },
       { key: 'idim',      label: 'Dim',             min: 0,    max: 1,   step: 0.01, def: 0 },
     ] },
+    { tab: 'Live', title: 'Demo', controls: [
+      { key: 'piece', label: 'Demo', def: 0, names: scores.map(s => s.title), keywords: scores.map(s => s.composer).join(' '), local: true },
+      { key: 'demoTempo', label: 'Tempo', def: 0, names: ['Score', 'Use click'], local: true },
+    ] },
+    { tab: 'Live', title: 'Sound', controls: [
+      { key: 'instrument', label: 'Instrument', keywords: 'demo keyboard', def: 0, names: instruments.map(i => i.name), local: true },
+    ] },
     // Pitches heard by the microphone play the visualizer like keys
     { tab: 'Live', title: 'Microphone', controls: [
       { key: 'mdetect',   label: 'Listen for',      min: 0,    max: 1,   step: 1,    def: 1, names: ['One note', 'Chords'] },
@@ -613,6 +652,8 @@
       { key: 'popacity',  label: 'Controls opacity', min: 0,   max: 1,   step: 0.01, def: 0.94, local: true },
     ] },
   ];
+  // Keep live inputs usable if the page was copied without its scores folder.
+  if (!scores.length) GROUPS.splice(GROUPS.findIndex(g => g.title === 'Demo'), 1);
   const CONTROLS = GROUPS.flatMap(g => g.controls);
   let intro = true;
   const STORE = 'rach-viz-settings';
@@ -632,7 +673,7 @@
   // notes window's drawer; set() moves every copy.
   const inputs = {}, sections = {}, drawerSections = {};
   const drawer = document.getElementById('notesSettings');
-  const changed = () => { intro = false; save(); dropHash(); syncRows(); syncLook(); clickSettingsChanged(); notesSettingsChanged(); };
+  const changed = () => { intro = false; save(); dropHash(); syncRows(); syncLook(); syncDemo(); clickSettingsChanged(); notesSettingsChanged(); };
   let peekUntil = 0, peek = 0, peekKey, peekRow;
   function fillRange(input) {
     const fraction = (input.value - input.min) / (input.max - input.min);
@@ -759,6 +800,7 @@
   try { const t = localStorage.getItem(TAB_STORE); if (pages[t]) tab = t; } catch {}
   function setTab(name) {
     tab = name;
+    demoOptions.setAttribute('aria-expanded', !panel.hidden && tab === 'Live');
     try { localStorage.setItem(TAB_STORE, name); } catch {}
     for (const [n, btn] of Object.entries(railBtns)) {
       btn.setAttribute('aria-selected', n === name);
@@ -1228,7 +1270,7 @@
   const modeAt = n => modeFor(keyMic[n]);
   const downBar = []; // per note: a bar holding it down this frame, if any
 
-  function noteOn(n, vel = 0.8, source = MIDI) {
+  function noteOn(n, vel = 0.8, source = MIDI, scoreBeat) {
     if (n < LOW || n > HIGH) return;
     if (!performed) wake();
     performed = true; intro = false;
@@ -1249,7 +1291,7 @@
     }
     if (mode === 3) strike(bar);
     burst(n, vel, Math.round(amount() * 0.5 * (0.4 + vel)));
-    notesChanged(n, true);
+    notesChanged(n, true, scoreBeat);
   }
   function noteOff(n, source = MIDI) {
     const bar = held.get(n + source * 128);
@@ -1524,7 +1566,6 @@
   volume.oninput = () => setVolume(+volume.value);
   mute.onclick = () => setVolume(+volume.value ? 0 : lastVolume);
 
-  const timbres = [];
   function preparePiano() {
     if (!window.AudioContext) return;
     if (!piano) {
@@ -1532,9 +1573,9 @@
       output = piano.createGain();
       output.gain.value = +volume.value / 100;
       output.connect(piano.destination);
-      // Slightly detuned strings with an initial, faster-decaying hammer sound.
-      for (const harmonics of [[0, 1, .42, .19, .06, .035], [0, .6, .35, .25, .28, .11, .07, .04, .03]]) {
-        timbres.push(piano.createPeriodicWave(new Float32Array(harmonics.length), Float32Array.from(harmonics)));
+      for (const { layers } of instruments) for (const layer of layers) {
+        const imag = Float32Array.from(layer.harmonics);
+        layer.wave = piano.createPeriodicWave(new Float32Array(imag.length), imag);
       }
     }
     if (piano.state === 'suspended') piano.resume().catch(() => notify('Could not start piano audio.'));
@@ -1543,15 +1584,16 @@
     if (!piano) return () => {};
     const voice = piano.createGain();
     voice.connect(output);
-    const strings = timbres.map((wave, i) => {
+    const { attack, layers } = instruments[S.instrument];
+    const strings = layers.map(({ wave, ratio = 1, detune = 0, decay }, i) => {
       const osc = piano.createOscillator(), env = piano.createGain();
-      osc.frequency.value = 440 * 2 ** ((note - 69) / 12);
-      osc.detune.value = i ? 3 : -1;
+      osc.frequency.value = ratio * 440 * 2 ** ((note - 69) / 12);
+      osc.detune.value = detune;
       osc.setPeriodicWave(wave);
       const level = .16 * velocity * (i ? velocity : 1);
       env.gain.setValueAtTime(0, start);
-      env.gain.linearRampToValueAtTime(level, start + .006);
-      env.gain.setTargetAtTime(0, start + .009, (i ? .22 : 1.55) * 2 ** ((60 - note) / 38));
+      env.gain.linearRampToValueAtTime(level, start + attack);
+      env.gain.setTargetAtTime(0, start + attack + .003, decay * 2 ** ((60 - note) / 38));
       osc.connect(env).connect(voice);
       osc.start(start);
       return osc;
@@ -1564,21 +1606,58 @@
     };
   }
 
-  // An eight-bar étude. Book sound on the audio clock just ahead of the
-  // screen, so the arpeggios keep time even when a frame takes longer.
-  const score = [
-    [[36,43,51,55,60,55,51,43], [75,79,82,79]],
-    [[32,39,48,51,55,51,48,39], [80,79,75,72]],
-    [[41,48,56,60,63,60,56,48], [77,80,84,87]],
-    [[31,38,47,50,55,50,47,38], [86,83,79,74]],
-    [[39,46,55,58,63,58,55,46], [79,82,87,86]],
-    [[32,39,48,51,55,51,48,39], [84,80,79,75]],
-    [[31,38,47,53,56,53,47,38], [77,80,74,71]],
-    [[36,43,51,55,60,55,51,43], [72,75,79,84]],
-  ];
+  // ---------- Demo player ----------
   const demoBtn = document.getElementById('demo'), playIcon = demoBtn.querySelector('path');
   const playPath = playIcon.getAttribute('d');
+  demoOptions.onclick = () => {
+    if (!panel.hidden && tab === 'Live' && !searchBox.value) showPanel(false);
+    else openTab('Live');
+  };
+  inputs.piece?.rows[0].querySelectorAll('span').forEach((span, i) => {
+    const { composer, bpm } = scores[i];
+    const detail = document.createElement('small');
+    detail.textContent = `${composer} · ${bpm} BPM`;
+    span.appendChild(detail);
+  });
+
+  // The score files use 12 ticks per quarter to fit straight and triplet rhythms.
+  // A second voice can re-strike a key the first is still holding. End the
+  // earlier note at the new attack so its release never lifts the new key.
+  const ticksPerBeat = 12;
+  function sequence(score) {
+    const barTicks = score.meter * ticksPerBeat;
+    const notes = [];
+    const previous = new Map();
+    score.bars.forEach((bar, i) => {
+      for (const [offset, length, velocity, ...chord] of bar) {
+        const at = i * barTicks + offset;
+        for (const note of chord) notes.push({ at, until: at + length, note, velocity: velocity / 127 });
+      }
+    });
+    notes.sort((a, b) => a.at - b.at);
+    for (const event of notes) {
+      const last = previous.get(event.note);
+      if (last && last.until > event.at) last.until = event.at;
+      previous.set(event.note, event);
+    }
+    return notes;
+  }
+
   let demo = null;
+  function syncDemo() {
+    const score = scores[S.piece];
+    if (!score) {
+      demoBtn.disabled = true;
+      demoBtn.title = 'Demo unavailable. Check the scores folder.';
+      return;
+    }
+    demoBtn.title = `${score.composer} · ${score.title}`;
+    if (demo && (demo.score !== score || demo.tempoMode !== S.demoTempo)) {
+      stopDemo();
+      startDemo();
+    }
+  }
+  syncDemo();
   function showDemoState() {
     demoBtn.querySelector('span').textContent = demo ? 'Stop demo' : 'Play demo';
     playIcon.setAttribute('d', demo ? 'M5 5h14v14H5z' : playPath);
@@ -1591,31 +1670,34 @@
       if (event.played) noteOff(event.note, DEMO);
     }
     demo = null;
+    resetBars();
+    notesChanged();
     showDemoState();
   }
   const pianoTime = () => piano?.currentTime ?? performance.now() / 1000;
   function bookDemo() {
     const now = pianoTime();
-    // Skip missed beats after a long interruption instead of replaying a burst.
-    if (demo.next < now - demo.beat) demo.next = now;
-    while (demo.next < now + .12) {
-      const step = demo.index % 8;
-      const [left, right] = score[Math.floor(demo.index / 8) % score.length];
-      const add = (note, beats, velocity) => {
-        const start = demo.next, end = start + beats * demo.beat;
-        const release = soundNote(note, velocity, start);
-        release(end);
-        demo.queue.push({ note, velocity, start, end, release });
-      };
-      add(left[step], step ? 1.7 : 3.8, step ? .49 : .69);
-      if (!(step % 2)) add(right[step / 2], 1.95, step ? .73 : .84);
-      demo.index++;
-      demo.next += demo.beat;
+    // Schedule audio ahead of animation frames. Derive every time from the
+    // same downbeat, including the rest at the start of the prelude.
+    while (true) {
+      const { at, until, note, velocity } = demo.notes[demo.index];
+      const beat = (demo.offset + at) / ticksPerBeat;
+      const start = demo.start + beat * demo.beat;
+      if (start > now + .3) break;
+      const end = demo.start + (demo.offset + until) / ticksPerBeat * demo.beat;
+      if (++demo.index === demo.notes.length) {
+        demo.index = 0;
+        demo.offset += demo.loopTicks;
+      }
+      if (start < now - .1) continue; // Skip missed attacks after a long interruption.
+      const release = soundNote(note, velocity, start);
+      release(end);
+      demo.queue.push({ note, velocity, beat, start, end, release });
     }
     for (const event of demo.queue) {
       if (event.start > now) break;
       if (!event.played) {
-        noteOn(event.note, event.velocity, DEMO);
+        noteOn(event.note, event.velocity, DEMO, event.beat);
         event.played = true;
       }
       if (event.end <= now) {
@@ -1625,14 +1707,20 @@
     }
     demo.queue = demo.queue.filter(e => !e.done);
   }
-  demoBtn.onclick = () => {
-    if (demo) return stopDemo();
+  function startDemo() {
     preparePiano();
-    demo = { next: pianoTime() + .05, index: 0, beat: 30 / S.ctempo, queue: [] };
+    const score = scores[S.piece];
+    demo = {
+      score, notes: sequence(score), index: 0, offset: 0, queue: [],
+      start: pianoTime() + .05, loopTicks: score.bars.length * score.meter * ticksPerBeat,
+      tempoMode: S.demoTempo, beat: 60 / (S.demoTempo ? S.ctempo : score.bpm),
+    };
+    resetBars();
     demo.timer = setInterval(bookDemo, 16);
     bookDemo();
     showDemoState();
-  };
+  }
+  demoBtn.onclick = () => demo ? stopDemo() : startDemo();
 
   // Multiple fingers or a computer key can hold the same note together.
   const manual = new Map();
@@ -3970,6 +4058,7 @@
     if (open && !library.hidden) showLibrary(false);
     panel.hidden = !open;
     panelBtn.setAttribute('aria-expanded', open);
+    demoOptions.setAttribute('aria-expanded', open && tab === 'Live');
     if (open) clampFloat();
     layoutStage();
   }
@@ -4307,27 +4396,30 @@
   const spelledName = (n, sp) => pcName(sp) + (Math.floor((n - sp[1]) / 12) - 1);
 
   // ---- Bars: notes written left to right in time ----
-  // Time runs at the click track's tempo and meter, and each note lands on the nearest eighth
-  // of a beat. A note past the last bar clears the page and starts it again at the left.
+  // Snap live playing to eighth notes. The demo supplies exact score positions.
+  // A note past the last bar clears the page and starts it again at the left.
   // With the click running, bar 1 starts on its first click and the page turns with it, played
   // or not. Without it, the first note starts the clock, and after a whole page of silence the
   // next note starts over at bar 1.
   const BEAT_W = 40;
   const CHORD_GAP = 90, CHORD_SPAN = 250; // ms: how near notes must be to count as one chord
   const tr = { t0: null, page: 0, last: 0, events: [] }; // events: { beat, notes: Map(n -> { off }) }
-  const beatMs = () => 60000 / S.ctempo, pageBeats = () => S.nbars * S.cbeats;
+  const beatMs = () => demo ? demo.beat * 1000 : 60000 / S.ctempo;
+  const barBeats = () => demo ? demo.score.meter : S.cbeats;
+  const pageBeats = () => S.nbars * barBeats();
   const barsWidth = () => CLEF + pageBeats() * BEAT_W + 8;
-  function recordOn(n, now) {
+  function recordOn(n, now, scoreBeat) {
     if (!notesShown() || S.nshow !== 1) return;
-    if (click.on) tr.t0 = click.t0;
+    if (demo) tr.t0 = now - (pianoTime() - demo.start) * 1000;
+    else if (click.on) tr.t0 = click.t0;
     else if (tr.t0 == null || now - tr.last > pageBeats() * beatMs()) Object.assign(tr, { t0: now, page: 0, events: [] });
-    const q = Math.max(0, Math.round((now - tr.t0) / beatMs() * 2) / 2);
+    const q = scoreBeat ?? Math.max(0, Math.round((now - tr.t0) / beatMs() * 2) / 2);
     const page = Math.floor(q / pageBeats()), beat = q - page * pageBeats();
     if (page !== tr.page) { tr.page = page; tr.events = []; }
     // Notes struck a moment apart (a chord a little uneven, or rolled) are one chord, even if
     // they round to different eighths
     const prev = tr.events[tr.events.length - 1];
-    let ev = prev && now - prev.lastOn < CHORD_GAP && now - prev.firstOn < CHORD_SPAN ? prev
+    let ev = !demo && prev && now - prev.lastOn < CHORD_GAP && now - prev.firstOn < CHORD_SPAN ? prev
       : tr.events.find(e => e.beat === beat);
     if (!ev) tr.events.push(ev = { beat, notes: new Map(), firstOn: now });
     ev.notes.set(n, { off: null });
@@ -4347,7 +4439,7 @@
   const beatX = b => CLEF + 8 + b * BEAT_W;
   function drawBars(now) {
     const w = barsWidth(), bars = [];
-    for (let i = 1; i < S.nbars; i++) bars.push(CLEF + i * S.cbeats * BEAT_W);
+    for (let i = 1; i < S.nbars; i++) bars.push(CLEF + i * barBeats() * BEAT_W);
     let out = staffLines(w, bars);
     const pageEnd = beatX(pageBeats()) - 8;
     // Names go above the treble staff, and bass notes' names between the staves. A name that
@@ -4419,9 +4511,9 @@
     staffEl.innerHTML = svgBox(220, staffLines(220) + chordAt(notes, spell, 132));
   }
   // Notes often change several at once (a chord, or a re-struck key); draw once for all of them
-  function notesChanged(n, on) {
+  function notesChanged(n, on, scoreBeat) {
     if (!notesShown()) return;
-    if (n != null) (on ? recordOn : recordOff)(n, performance.now());
+    if (n != null) (on ? recordOn : recordOff)(n, performance.now(), scoreBeat);
     if (pending) return;
     pending = true;
     queueMicrotask(renderNotes);
@@ -4429,13 +4521,13 @@
   // Bars move with time: redraw while the playhead runs or a held note's line grows
   function notesTick(now) {
     if (!notesShown() || S.nshow !== 1 || now - lastDraw < 40) return;
-    if (click.on) {
+    if (click.on && !demo) {
       // The page turns with the click
       const page = Math.floor(Math.max(0, now - click.t0) / beatMs() / pageBeats());
       if (page !== tr.page) { tr.page = page; tr.events = []; }
       return renderNotes();
     }
-    if (held.size || (tr.t0 != null && now - tr.last < pageBeats() * beatMs() + 200)) renderNotes();
+    if (demo || held.size || (tr.t0 != null && now - tr.last < pageBeats() * beatMs() + 200)) renderNotes();
   }
   // Called whenever a control moves
   function notesSettingsChanged() {
@@ -4446,7 +4538,7 @@
     const key = [S.nshow, S.nbars, S.cbeats, S.ctempo, click.on && click.t0].join();
     if (key !== notesSettingsChanged.key) {
       notesSettingsChanged.key = key; resetBars();
-      if (click.on) tr.t0 = click.t0;
+      if (click.on && !demo) tr.t0 = click.t0;
     }
     shownKey = null;
     nview.classList.remove('faded');
