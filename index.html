@@ -616,8 +616,9 @@
   const CONTROLS = GROUPS.flatMap(g => g.controls);
   let intro = true;
   const STORE = 'rach-viz-settings';
+  const nocturne = { dissolve: 1 };
   const S = {};
-  CONTROLS.forEach(c => S[c.key] = c.def);
+  CONTROLS.forEach(c => S[c.key] = nocturne[c.key] ?? c.def);
   try {
     const previous = JSON.parse(localStorage.getItem(STORE));
     if (previous) {
@@ -802,7 +803,7 @@
   setTab(tab);
   syncRows();
   document.getElementById('reset').onclick = () => {
-    for (const c of CONTROLS) inputs[c.key].set(c.def);
+    for (const c of CONTROLS) inputs[c.key].set(nocturne[c.key] ?? c.def);
     changed();
   };
   // Every control gets a uniform random value from its own range
@@ -984,17 +985,17 @@
   // A built-in look is a complete visual preset. Applying one never changes
   // local settings like the metronome, sheet music, or panel opacity.
   const looks = [
-    ['Nocturne', {}, 'Resonance'],
+    ['Nocturne', nocturne, 'Resonance'],
     ['Afterglow', { radiant: 1, rwidth: .63, nstyle: 1, gopacity: .24, gspin: -.19, particles: .18 }, 'Glow · Helix'],
-    ['Eclipse', { gshape: 14, nebula: .65, hue: 321, spread: 94, gopacity: .52, gsat: .92, glow: .82, particles: .22 }, 'Nebula'],
+    ['Eclipse', { dissolve: 1, gshape: 14, nebula: .65, hue: 321, spread: 94, gopacity: .52, gsat: .92, glow: .82, particles: .22 }, 'Nebula'],
     ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
     ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
     ['Aurora', { aurora: .78, radiant: 1, gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Northern lights'],
     ['Ember', { gshape: 19, hue: 190, spread: 208, gsat: .94, gopacity: .65, gspin: .31, gcomplex: 6, stype: 2, sheight: .18, nebula: .27 }, 'Binary · Fire'],
-    ['Moonlight', { gshape: 17, hue: 187, spread: 72, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Orrery · Crystal'],
+    ['Moonlight', { dissolve: 1, gshape: 17, hue: 187, spread: 72, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Orrery · Crystal'],
     ['Tempest', { storm: .82, gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, topacity: .45, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0 }, 'Lightning · Rain'],
     ['Prism', { gshape: 16, hue: 300, spread: 245, gcomplex: 6, gopacity: .38, nmode: 2, mmode: 2, sky: 0 }, 'Flux · Wireframe'],
-    ['Vesper', { gshape: 5, meteors: .84, nebula: .48, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Meteors · Reveal'],
+    ['Vesper', { dissolve: 1, gshape: 5, meteors: .84, nebula: .48, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0 }, 'Meteors · Reveal'],
     ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0 }, 'Classic'],
   ];
   const lookBtn = document.getElementById('looks'), library = document.getElementById('library');
