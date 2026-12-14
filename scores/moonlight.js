@@ -7,8 +7,8 @@
     const notes = [[start, length, 66, bass], [start, length, 55, bass + 12]];
     for (let t = 0; t < length; t += 4) {
       const pitch = pattern[(t / 4) % pattern.length];
-      // Let each triplet ring together until the harmony changes.
-      notes.push([start + t, Math.min(12, length - t), [62, 52, 67][(t / 4) % 3], pitch]);
+      // Each triplet eighth lasts four ticks. The player handles resonance.
+      notes.push([start + t, 4, [62, 52, 67][(t / 4) % 3], pitch]);
     }
     return notes;
   }

@@ -491,10 +491,6 @@
       { harmonics: [0, 1, .14, .035], detune: -1, decay: 1.2 },
       { harmonics: [0, 1, .28, .09, .03], detune: 1, decay: .12 },
     ] },
-    { name: 'Bells', attack: .003, layers: [
-      { harmonics: [0, 1, .08, .02, .12], decay: 2.2 },
-      { harmonics: [0, 1, .22, .08], ratio: 2.76, decay: .38 },
-    ] },
   ];
   // The panel's tabs, in rail order. Each group below is a section within one of them.
   const TABS = [
@@ -624,9 +620,10 @@
     { tab: 'Live', title: 'Demo', controls: [
       { key: 'piece', label: 'Demo', def: 0, names: scores.map(s => s.title), keywords: scores.map(s => s.composer).join(' '), local: true },
       { key: 'demoTempo', label: 'Tempo', def: 0, names: ['Score', 'Use click'], local: true },
+      { key: 'demoResonance', label: 'Resonance', keywords: 'sustain pedal', min: 0, max: 100, step: 1, unit: '%', def: 40, local: true },
     ] },
     { tab: 'Live', title: 'Sound', controls: [
-      { key: 'instrument', label: 'Instrument', keywords: 'demo keyboard', def: 0, names: instruments.map(i => i.name), local: true },
+      { key: 'instrument', label: 'Instrument', keywords: 'demo keyboard', def: 1, names: instruments.map(i => i.name), local: true },
     ] },
     // Pitches heard by the microphone play the visualizer like keys
     { tab: 'Live', title: 'Microphone', controls: [
@@ -704,7 +701,7 @@
           <input id="${c.key}-${copy}" type="range" min="${c.min}" max="${c.max}" step="${c.step}">`;
         const input = row.querySelector('input'), out = row.querySelector('output');
         const show = () => {
-          out.textContent = (+input.value).toFixed(c.step === .005 ? 3 : c.step < 1 ? 2 : 0);
+          out.textContent = (+input.value).toFixed(c.step === .005 ? 3 : c.step < 1 ? 2 : 0) + (c.unit || '');
           fillRange(input);
         };
         // the range input clamps and snaps to its step
@@ -1585,9 +1582,9 @@
     const voice = piano.createGain();
     voice.connect(output);
     const { attack, layers } = instruments[S.instrument];
-    const strings = layers.map(({ wave, ratio = 1, detune = 0, decay }, i) => {
+    const strings = layers.map(({ wave, detune, decay }, i) => {
       const osc = piano.createOscillator(), env = piano.createGain();
-      osc.frequency.value = ratio * 440 * 2 ** ((note - 69) / 12);
+      osc.frequency.value = 440 * 2 ** ((note - 69) / 12);
       osc.detune.value = detune;
       osc.setPeriodicWave(wave);
       const level = .16 * velocity * (i ? velocity : 1);
@@ -1599,7 +1596,8 @@
       return osc;
     });
     return (end = piano.currentTime) => {
-      voice.gain.cancelScheduledValues(end);
+      // The resonance slider can move a pending release earlier or later.
+      voice.gain.cancelScheduledValues(piano.currentTime);
       if (end <= start) voice.gain.setValueAtTime(0, end);
       else voice.gain.setTargetAtTime(0, end, .07);
       for (const osc of strings) osc.stop(end + .5);
@@ -1667,7 +1665,7 @@
     clearInterval(demo.timer);
     for (const event of demo.queue) {
       event.release();
-      if (event.played) noteOff(event.note, DEMO);
+      if (event.played && !event.done) noteOff(event.note, DEMO);
     }
     demo = null;
     resetBars();
@@ -1691,11 +1689,22 @@
       }
       if (start < now - .1) continue; // Skip missed attacks after a long interruption.
       const release = soundNote(note, velocity, start);
-      release(end);
-      demo.queue.push({ note, velocity, beat, start, end, release });
+      // A re-strike takes over the same string, even across the loop boundary.
+      const previous = demo.queue.findLast(e => e.note === note);
+      if (previous) previous.restrike = start;
+      demo.queue.push({ note, velocity, beat, start, end, release, restrike: Infinity, dampAt: Infinity });
     }
+    // Let the strings decay naturally after key-up. The curve gives finer
+    // control over short overlaps, with up to three seconds at full resonance.
+    const sustain = 3 * (S.demoResonance / 100) ** 2;
     for (const event of demo.queue) {
-      if (event.start > now) break;
+      const dampAt = Math.min(event.end + sustain, event.restrike);
+      if (event.dampAt > now && event.dampAt !== dampAt) {
+        event.release(Math.max(now, dampAt));
+        event.dampAt = dampAt;
+      }
+      // Visual keys and notation always release at the written time.
+      if (event.start > now || event.done) continue;
       if (!event.played) {
         noteOn(event.note, event.velocity, DEMO, event.beat);
         event.played = true;
@@ -1705,7 +1714,7 @@
         event.done = true;
       }
     }
-    demo.queue = demo.queue.filter(e => !e.done);
+    demo.queue = demo.queue.filter(e => e.dampAt > now);
   }
   function startDemo() {
     preparePiano();

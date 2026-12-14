@@ -9,7 +9,8 @@ A live piano visualizer for MIDI, microphone, touch, mouse and computer keyboard
 - **Play demo** loops Rachmaninoff’s complete *Prelude in G♭ major*, Op. 23 No. 10. At 50 BPM the 62 bars take 3 minutes 43 seconds. Play a note to take over, or choose **Stop demo**.
 - Open the arrow beside **Play demo** or press `7` for **Controls → Live**. Under **Demo**, choose the prelude or the opening four bars of Beethoven’s *Moonlight Sonata* (about 18 seconds at 54 BPM). Switching pieces during playback starts the new piece from the beginning. The browser remembers your choice.
 - **Score** uses each piece’s own tempo. To set a different speed, set **Click → Tempo** before playback and select **Use click**. The metronome can stay off. The sheet display follows the demo’s own meter and rhythm.
-- In **Controls → Live → Sound**, choose **Piano** for the original sound, **Felt** for a softer attack or **Bells** for a bright chime. The choice applies to the demo and the on-screen and computer keyboards. The speaker controls their volume. Your browser remembers the instrument separately from visual presets.
+- Move **Live → Demo → Resonance** while listening to mimic a sustain pedal. At 0% the sound fades as each key lifts. The default 40% lets notes overlap for about half a second. At 100% each note can ring for up to three extra seconds. Playing the same pitch again damps the previous note. Resonance affects only demo audio. The keys and sheet music follow the written rhythm.
+- **Controls → Live → Sound** starts on **Felt** for a softer attack. Choose **Piano** for the original sound. The choice applies to the demo and the on-screen and computer keyboards. The speaker controls their volume. Your browser remembers the instrument and resonance separately from visual presets.
 - Click, touch or slide across the piano. On narrow screens, tap the keyboard icon to enlarge two octaves. Tap again to restore all 88 keys. External notes and the demo bring back the full piano automatically.
 - For MIDI, open the app in Chrome or Edge over HTTPS or localhost, plug in your instrument and choose **Connect MIDI**. The app reconnects automatically when the browser reports permission. Your instrument provides the sound.
 - Use the microphone icon to start or stop pitch detection. Choose **Controls → Live** for sensitivity and chord detection.
@@ -31,7 +32,7 @@ window.demoScores.push({
 
 Each bar contains rows of `[start, duration, velocity, ...pitches]`. Time starts at zero in each bar. A quarter note lasts 12 ticks, an eighth 6 and a triplet eighth 4. The meter counts quarter notes per bar. Use MIDI velocity 1–127 and piano pitches 21–108 (middle C is 60). Put pitches together to play a chord, leave a gap for a rest or extend a duration across the bar line for a tie.
 
-In `index.html`, `bookDemo()` schedules audio and animation from the same notes. `soundNote()` synthesizes each pitch with two Web Audio oscillators. Add an entry to `instruments` to offer another sound. The harmonics and frequency ratio shape the tone, and attack and decay control how it starts and fades. The demo and local keys share the instrument. External MIDI instruments still supply their own audio.
+In `index.html`, `bookDemo()` schedules audio and animation from the same notes. `soundNote()` synthesizes each pitch with two Web Audio oscillators. Add an entry to `instruments` to offer another sound. The harmonics and detuning shape the tone, and attack and decay control how it starts and fades. The demo and local keys share the instrument. External MIDI instruments still supply their own audio.
 
 ## Shortcuts
 

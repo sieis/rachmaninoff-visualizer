@@ -24,6 +24,12 @@ test('The complete prelude is first, followed by the four-bar Moonlight excerpt'
   assert.deepEqual(Array.from(moonlight.bars[0].slice(2), row => row[0]), [0,4,8,12,16,20,24,28,32,36,40,44]);
 });
 
+test('Moonlight keeps the written triplet durations independent of resonance', () => {
+  const triplets = scores[1].bars.flat().filter(row => row[3] >= 54);
+  assert.equal(triplets.length, 48);
+  for (const [, duration] of triplets) assert.equal(duration, 4);
+});
+
 for (const score of scores) test(score.title + ' has playable notes and valid timing', () => {
   const ticks = score.meter * 12;
   const attacks = new Set();
