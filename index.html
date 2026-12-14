@@ -119,13 +119,17 @@
   #mute.muted .cross { display: block; }
   #library {
     position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%);
-    width: min(292px, 92vw); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--glass);
+    width: min(436px, 95vw); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--glass);
     border-radius: 18px; padding: 10px; max-height: calc(100dvh - var(--keys) - var(--gap) - 90px);
     overflow-y: auto; overscroll-behavior: contain;
   }
   #library .subhead { margin: 6px 10px 9px; }
   #library button { width: 100%; justify-content: start; gap: 12px; padding-inline: 10px; }
-  #library button[aria-pressed=true] { background: #b097ff1c; }
+  #builtins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+  #builtins button { text-align: start; font-weight: 600; line-height: 1.35; }
+  #builtins small { display: block; font-size: .75rem; color: var(--muted); font-weight: 450; }
+  #builtins .swatch { width: 27px; height: 27px; }
+  #library button[aria-pressed=true] { background: #b097ff1c; border-color: #c1b0ff38; }
   #library button[aria-pressed=true]::after { content: '✓'; margin-inline-start: auto; }
   #library #manage { margin-top: 6px; padding-top: 12px; border-top-color: var(--line); border-radius: 0 0 10px 10px; justify-content: space-between; color: var(--muted); }
 
@@ -299,6 +303,13 @@
     #demo { padding-inline: 10px; gap: 5px; }
     #looks { padding-inline: 3px; }
     #looks .swatch { width: 18px; height: 18px; }
+  }
+  @media (width < 420px) {
+    #library { padding: 6px; }
+    #builtins button { gap: 8px; padding-inline: 7px; font-size: .8125rem; }
+    #builtins .swatch { width: 21px; height: 21px; }
+    #builtins small { font-size: .6875rem; }
+    #library #builtins button[aria-pressed=true]::after { content: none; }
   }
   @media (width < 390px) {
     #bar #statusText { font-size: 0; }
@@ -474,10 +485,10 @@
       { key: 'mmode',     label: 'Microphone',      min: 0,    max: 3,   step: 1,    def: 1, choice: true, names: NOTE_MODES },
     ] },
     { tab: 'Notes', title: 'Bars', controls: [
+      { key: 'nstyle', label: 'Appearance', def: 0, names: ['Classic', 'Helix', 'Crystal'], when: () => uses(1) },
       { key: 'speed',     label: 'Speed',           min: 0.05, max: 1.5, step: 0.01, def: 0.35, when: () => uses(1, 2) },
       { key: 'width',     label: 'Note width',      min: 0.2,  max: 1,   step: 0.01, def: 0.8,  when: () => uses(1, 2) },
-      { key: 'round',     label: 'Roundness',       min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) },
-      { key: 'wiggle',    label: 'Wiggle',          min: 0,    max: 1,   step: 0.01, def: 0,    when: () => uses(1) },
+      { key: 'round',     label: 'Roundness',       min: 0,    max: 1,   step: 0.01, def: 0.5,  when: () => uses(1) && S.nstyle === 0 },
     ] },
     // Past a line above the keyboard, bars fade out and drift off as smoke. Dissolve height
     // puts that line a share of the way from the keyboard to the top of the screen.
@@ -513,6 +524,7 @@
       { key: 'glow',      label: 'Glow',            min: 0,    max: 1,   step: 0.01, def: 0.6 },
     ] },
     { tab: 'Keys', title: 'Keyboard', controls: [
+      { key: 'lightbars', label: 'Light bars', def: 1, names: ['Off', 'Intro', 'Always'] },
       { key: 'keys',      label: 'Keyboard height', min: 0,    max: 0.3, step: 0.005, def: 0.16 },
     ] },
     // The strip along the top of the keys: plain felt, an LED band, or a bed of fire. Played keys
@@ -523,7 +535,6 @@
       { key: 'sheight',   label: 'Height',          min: 0,    max: 1,   step: 0.01, def: 0.4,  when: () => S.stype > 0 },
     ] },
     { tab: 'Effects', title: 'Particles', controls: [
-      { key: 'ptype',     label: 'Type',            min: 0,    max: 2,   step: 1,    def: 0, choice: true, names: ['Standard', 'Flame', 'Water'] },
       { key: 'particles', label: 'Amount',          min: 0,    max: 1,   step: 0.01, def: 0.4 },
       { key: 'pspeed',    label: 'Speed',           min: 0.2,  max: 3,   step: 0.01, def: 1 },
       { key: 'pspread',   label: 'Spread',          min: 0,    max: 3,   step: 0.01, def: 1 },
@@ -547,10 +558,12 @@
       { key: 'xgeo',      label: 'Geometry',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Sharp', 'Pixelated'], when: () => S.xmode === 1 },
     ] },
     { tab: 'Backdrop', title: 'Geometry', controls: [
-      // New shapes go on the end: a preset stores the shape as its place in this list
-      { key: 'gshape',    label: 'Shape',           min: 0,    max: 13,  step: 1,    def: 13, choice: true,
-        names: ['Star weave', 'Lotus', 'Lattice', 'Flower of Life', "Metatron's Cube", 'Mystic Rose', 'Torus',
-          'Phyllotaxis', 'Spirograph', 'Circle of fifths', 'Platonic solids', 'Penrose tiling', 'Girih star', 'Resonance'] },
+      // Shape IDs are permanent in links and saved looks. Leave retired IDs unused.
+      { key: 'gshape', label: 'Shape', def: 13, names: {
+        0: 'Star weave', 1: 'Lotus', 2: 'Lattice', 3: 'Flower of Life', 4: "Metatron's Cube", 5: 'Mystic Rose',
+        6: 'Torus', 9: 'Circle of fifths', 10: 'Platonic solids', 13: 'Resonance',
+        14: 'Eclipse', 15: 'Cathedral', 16: 'Flux knot',
+      } },
       { key: 'gcomplex',  label: 'Complexity',      min: 1,    max: 10,  step: 1,    def: 5 },
       { key: 'gsize',     label: 'Size',            min: 0.3,  max: 2,   step: 0.01, def: 1 },
       { key: 'gline',     label: 'Line weight',     min: 0.3,  max: 4,   step: 0.05, def: 1 },
@@ -603,7 +616,11 @@
   CONTROLS.forEach(c => S[c.key] = c.def);
   try {
     const previous = JSON.parse(localStorage.getItem(STORE));
-    if (previous) Object.assign(S, { sky: 0 }, previous);
+    if (previous) {
+      S.sky = 0;
+      S.lightbars = previous.sky ? 1 : 0;
+      for (const { key } of CONTROLS) if (Number.isFinite(previous[key])) S[key] = previous[key];
+    }
   } catch {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch {} };
 
@@ -620,19 +637,20 @@
   // A control with named options shows them as chips. A number gets a slider.
   const makeRow = (c, copy, title) => {
       const row = document.createElement('div');
-      row.dataset.find = [c.label, ...(c.names || [])].join(' ').toLowerCase();
+      row.dataset.find = [c.label, ...Object.values(c.names || {})].join(' ').toLowerCase();
       let set; // takes any number, keeps the nearest value the control allows
       if (c.names) {
         row.className = 'chips';
         row.setAttribute('role', 'radiogroup');
         row.setAttribute('aria-label', c.label);
         const tag = c.label !== 'Kind' && c.label !== title;
-        row.innerHTML = (tag ? `<div class="tag">${c.label}</div>` : '') + c.names.map((name, i) =>
+        row.innerHTML = (tag ? `<div class="tag">${c.label}</div>` : '') + Object.entries(c.names).map(([i, name]) =>
           `<label><input type="radio" name="${c.key}-${copy}" value="${i}"><span>${name}</span></label>`).join('');
-        const radios = [...row.querySelectorAll('input')];
+        const radios = new Map([...row.querySelectorAll('input')].map(r => [+r.value, r]));
         set = v => {
-          S[c.key] = Math.min(c.max, Math.max(c.min, Math.round(v) || 0));
-          radios[S[c.key]].checked = true;
+          const id = Math.round(v);
+          S[c.key] = radios.has(id) ? id : c.def;
+          radios.get(S[c.key]).checked = true;
         };
         row.addEventListener('change', e => { inputs[c.key].set(+e.target.value); changed(); });
       } else {
@@ -780,7 +798,10 @@
   };
   // Every control gets a uniform random value from its own range
   const randomize = () => {
-    for (const c of CONTROLS) if (!c.local && !c.keep) inputs[c.key].set(c.min + Math.random() * (c.max - c.min));
+    for (const c of CONTROLS) if (!c.local && !c.keep) {
+      const ids = c.names && Object.keys(c.names);
+      inputs[c.key].set(ids ? +ids[Math.floor(Math.random() * ids.length)] : c.min + Math.random() * (c.max - c.min));
+    }
     changed();
   };
   document.getElementById('random').onclick = randomize;
@@ -882,8 +903,12 @@
       if (raw == null || !Number.isFinite(v)) continue;
       inputs[c.key].set(v); found++;
     }
-    // Older full presets predate the star field. Keep their original dark background.
-    if (found && params.has('nmode') && params.has('gshape') && !params.has('sky')) inputs.sky.set(0);
+    // Full presets from earlier versions used plain bars and, before Nocturne, a dark sky.
+    if (found && params.has('nmode') && params.has('gshape')) {
+      if (!params.has('sky')) inputs.sky.set(0);
+      if (!params.has('lightbars')) inputs.lightbars.set(S.sky ? 1 : 0);
+      if (!params.has('nstyle')) inputs.nstyle.set(0);
+    }
     if (found) { save(); syncRows(); syncLook(); }
     return found > 0;
   }
@@ -949,12 +974,18 @@
   // A built-in look is a complete visual preset. Applying one never changes
   // local settings like the metronome, sheet music, or panel opacity.
   const looks = [
-    ['Nocturne', {}],
-    ['Aurora', { gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1 }],
-    ['Ember', { gshape: 1, hue: 355, spread: 55, gopacity: .68, gsize: .74, gcomplex: 7, stype: 2, sheight: .22 }],
-    ['Moonlight', { gshape: 3, hue: 195, spread: 38, gsize: .68, gopacity: .55, gspin: -.2, weather: 2, wamount: .25 }],
-    ['Prism', { gshape: 10, hue: 300, spread: 245, gsize: .78, gcomplex: 10, gopacity: .78, nmode: 2, sky: 0 }],
-    ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0 }],
+    ['Nocturne', {}, 'Resonance'],
+    ['Afterglow', { lightbars: 2, nstyle: 1, gopacity: .24, gspin: -.19, particles: .18 }, 'Light bars · Helix'],
+    ['Eclipse', { gshape: 14, hue: 321, spread: 94, gopacity: .52, gsat: .92, lightbars: 0, glow: .82, particles: .22 }, 'Orbital glow'],
+    ['Cathedral', { gshape: 15, hue: 171, spread: 216, gopacity: .44, gsat: .92, lightbars: 0, nstyle: 2, gspin: .2, particles: .12 }, 'Glass · Crystal'],
+    ['Flux', { gshape: 16, hue: 155, spread: 128, gopacity: .52, gsat: .95, gcomplex: 4, lightbars: 0, nstyle: 1, speed: .45, particles: .1 }, 'Knot · Helix'],
+    ['Aurora', { gshape: 6, hue: 146, spread: 98, gopacity: .52, gsize: .66, gcomplex: 8, stype: 1, dissolve: 1, nstyle: 1 }, 'Helix · Dissolve'],
+    ['Ember', { gshape: 1, hue: 355, spread: 55, gopacity: .68, gsize: .74, gcomplex: 7, stype: 2, sheight: .22, lightbars: 0 }, 'Lotus · Fire'],
+    ['Moonlight', { gshape: 3, hue: 195, spread: 38, gsize: .68, gopacity: .55, gspin: -.2, weather: 2, wamount: .25, nstyle: 2 }, 'Crystal · Snow'],
+    ['Tempest', { gshape: 14, hue: 184, spread: 94, gopacity: .42, gcomplex: 8, nmode: 3, mmode: 3, weather: 1, wamount: .37, wwind: -.38, sky: 0, lightbars: 0 }, 'Thunder · Rain'],
+    ['Prism', { gshape: 10, hue: 300, spread: 245, gsize: .78, gcomplex: 10, gopacity: .78, nmode: 2, mmode: 2, sky: 0, lightbars: 0 }, 'Wireframe'],
+    ['Vesper', { gshape: 5, hue: 275, spread: 141, gcomplex: 8, gsize: .67, gspin: -.1, gopacity: .57, greveal: 1, gfade: 1.85, nstyle: 2, particles: 0, shed: 0, lightbars: 0 }, 'Reveal · Crystal'],
+    ['Star weave', { gshape: 0, hue: 215, spread: 110, sky: 0, lightbars: 0 }, 'Classic'],
   ];
   const lookBtn = document.getElementById('looks'), library = document.getElementById('library');
   const lookName = document.getElementById('lookName');
@@ -973,10 +1004,9 @@
   }
   const visualControls = CONTROLS.filter(c => !c.local);
   const defaults = Object.fromEntries(visualControls.map(c => [c.key, c.def]));
-  const choices = looks.map(([name, values]) => {
+  const choices = looks.map(([name, values, detail]) => {
     const button = document.createElement('button');
-    button.innerHTML = '<span class="swatch"></span>';
-    button.append(name);
+    button.innerHTML = `<span class="swatch"></span><span><span>${name}</span><small>${detail}</small></span>`;
     paintSwatch(button.firstChild, values.hue ?? defaults.hue, values.spread ?? defaults.spread);
     button.onclick = () => {
       for (const c of visualControls) inputs[c.key].set(values[c.key] ?? c.def);
@@ -1140,7 +1170,7 @@
     }
   }
   const spriteCol = hue => Math.round(((hue % 360) + 360) % 360 * HUES / 360) % HUES;
-  // The colours of fire by heat, shared by the Fire strip and flame particles
+  // The Fire strip's heat palette
   const FIRE_PAL = new Uint8ClampedArray(256 * 4);
   {
     const stops = [[0, 0, 0, 0], [0.15, 90, 8, 0], [0.35, 200, 40, 0], [0.55, 255, 120, 10], [0.75, 255, 200, 60], [1, 255, 250, 220]];
@@ -1151,49 +1181,6 @@
       FIRE_PAL[i * 4 + 3] = Math.min(255, t * 3 * 255);
     }
   }
-  // Flame particles: small tongues of fire in the Fire strip's own colours, round at the base and
-  // drawn up to a point, a column per stage of age as they cool from white-hot to deep red.
-  // Water particles: pale droplets with a bright highlight, a column per brightness.
-  const FLAME_STEPS = 16, DROP_TONES = 4, FW = 32, FH = 48;
-  const flameSprites = document.createElement('canvas'), dropSprites = document.createElement('canvas');
-  {
-    flameSprites.width = FLAME_STEPS * FW; flameSprites.height = FH;
-    let sc = flameSprites.getContext('2d');
-    const img = sc.createImageData(FLAME_STEPS * FW, FH), d = img.data, R = FW / 2 - 1;
-    for (let i = 0; i < FLAME_STEPS; i++) {
-      const heat = 1.35 * (1 - 0.75 * i / (FLAME_STEPS - 1)); // it cools as it ages
-      for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
-        // Distance in a teardrop: full width at the base, narrowing to a tip at the top
-        const v = (y - FH * 0.66) / R, up = Math.max(0, -v) / 1.9, u = (x - FW / 2 + 0.5) / (R * Math.max(0.08, 1 - up));
-        const dist = Math.hypot(u, v < 0 ? up : v);
-        const h = Math.max(0, 1 - dist) ** 0.9 * heat * (0.92 + 0.16 * Math.random());
-        const k = Math.min(255, h * 255 | 0) * 4, o = (y * FLAME_STEPS * FW + i * FW + x) * 4;
-        d[o] = FIRE_PAL[k]; d[o + 1] = FIRE_PAL[k + 1]; d[o + 2] = FIRE_PAL[k + 2]; d[o + 3] = FIRE_PAL[k + 3];
-      }
-    }
-    sc.putImageData(img, 0, 0);
-    // Softened like the strip's flames, each tongue blurred within its own cell
-    const raw = document.createElement('canvas');
-    raw.width = flameSprites.width; raw.height = FH;
-    raw.getContext('2d').drawImage(flameSprites, 0, 0);
-    sc.clearRect(0, 0, flameSprites.width, FH);
-    sc.filter = 'blur(1.5px)';
-    for (let i = 0; i < FLAME_STEPS; i++) {
-      sc.save(); sc.beginPath(); sc.rect(i * FW, 0, FW, FH); sc.clip();
-      sc.drawImage(raw, 0, 0); sc.restore();
-    }
-    sc.filter = 'none';
-    dropSprites.width = DROP_TONES * CELL; dropSprites.height = CELL;
-    sc = dropSprites.getContext('2d');
-    for (let i = 0; i < DROP_TONES; i++) {
-      const cx = (i + 0.5) * CELL, c = CELL / 2, l = 55 + 30 * (i + 0.5) / DROP_TONES;
-      sc.fillStyle = `hsla(198, 90%, ${l}%, 0.85)`;
-      sc.beginPath(); sc.arc(cx, c, DOT, 0, Math.PI * 2); sc.fill();
-      sc.fillStyle = `hsla(190, 100%, 96%, 0.9)`;
-      sc.beginPath(); sc.arc(cx - DOT * 0.35, c - DOT * 0.35, DOT * 0.35, 0, Math.PI * 2); sc.fill();
-    }
-  }
-
   // ---------- Note state ----------
   let preview = true;
   const held = new Map();   // source * 128 + note -> bar
@@ -1257,10 +1244,8 @@
 
   function spawn(x, y, vx, vy, life, size, hue) {
     if (particles.length < MAX_PARTICLES) {
-      const t = S.stype === 2 ? 1 : S.ptype; // the Fire strip turns every particle to flame
-      life *= S.plife * (t === 2 ? 1.4 : 1);
-      if (t === 2 && vy < 0) vy *= 1.5; // droplets are thrown higher, since they fall back
-      particles.push({ x, y, vx, vy, life, max: life, size: size * S.psize, col: spriteCol(hue), t });
+      life *= S.plife;
+      particles.push({ x, y, vx, vy, life, max: life, size: size * S.psize, col: spriteCol(hue) });
     }
   }
 
@@ -1734,18 +1719,6 @@
   const polar = (a, r = 1) => [Math.cos(a) * r, Math.sin(a) * r];
   const chain = pts => pts.slice(1).map((p, i) => [...pts[i], ...p]); // a polyline as separate lines
 
-  // Spirograph: a pen on a small wheel rolling inside a big one. The wheel is p/q the size of
-  // the ring, which gives q lobes after p turns; pen is how far out along the spoke the pen sits.
-  const SPIRO = [[3, 1, 1], [5, 2, 1], [4, 1, 0.6], [7, 3, 1], [6, 1, 1.5], [8, 3, 0.8], [9, 4, 1], [10, 3, 1.4], [12, 5, 0.9], [15, 7, 1]];
-  function spiro(q, p, pen) {
-    const r = p / q, d = r * pen, k = 1 / (1 - r + d), w = (1 - r) / r, steps = p * 96, pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const a = TAU * p * i / steps;
-      pts.push([((1 - r) * Math.cos(a) + d * Math.cos(w * a)) * k, ((1 - r) * Math.sin(a) - d * Math.sin(w * a)) * k]);
-    }
-    return chain(pts);
-  }
-
   // Circle of fifths: the twelve notes on a ring, each a fifth from its neighbours, C at the top.
   // Complexity adds the figures that join every k-th note: the twelve-sided ring itself, the four
   // augmented triads, the three diminished sevenths, the two whole-tone scales, the chromatic star
@@ -1822,64 +1795,256 @@
     };
   }
 
-  // Penrose tiling: thick and thin rhombs that fill the plane with fivefold symmetry and never
-  // repeat. Ten triangles around the centre are each cut into smaller ones, over and over.
-  const PENROSE = [[2, 1], [3, 1.3], [3, 1], [4, 1.4], [4, 1.15], [4, 1], [5, 1.4], [5, 1.15], [5, 1], [6, 1.3]];
-  function penrose(cuts, zoom) {
-    const mix = (P, Q) => [P[0] + (Q[0] - P[0]) / PHI, P[1] + (Q[1] - P[1]) / PHI];
-    let tris = [];
-    for (let i = 0; i < 10; i++) {
-      const B = polar((2 * i - 1) * Math.PI / 10), C = polar((2 * i + 1) * Math.PI / 10);
-      tris.push(i % 2 ? [0, [0, 0], B, C] : [0, [0, 0], C, B]);
-    }
-    for (let c = 0; c < cuts; c++) tris = tris.flatMap(([thick, A, B, C]) => {
-      if (!thick) { const P = mix(A, B); return [[0, C, P, B], [1, P, C, A]]; }
-      const Q = mix(B, A), R = mix(B, C);
-      return [[1, R, C, A], [1, Q, R, B], [0, R, Q, A]];
+  // A ribbon follows a (2, q) torus knot. Odd q closes it as one continuous
+  // loop. The same strands carry the coloured threads in Wireframe.
+  function fluxKnot(t) {
+    const q = t < .45 ? 3 : t < .8 ? 5 : 7;
+    const n = q * 72, rails = 12, width = .163 - .045 * t;
+    const nodes = [], adj = [], rim = [], orbits = [];
+    const sections = Array.from({ length: n }, (_, i) => {
+      const a = i * TAU / n, x = Math.cos(2 * a), y = Math.sin(2 * a);
+      const c = Math.cos(q * a), s = Math.sin(q * a), r = .59 + .29 * c;
+      // The surface normal and its perpendicular in the plane of the cross section.
+      const length = Math.hypot(2 * r, q * .29), u = 2 * r / length, v = q * .29 / length;
+      return { a, x: r * x, y: r * y, z: .29 * s,
+        nx: x * c, ny: y * c, nz: s,
+        bx: u * x * s - v * y, by: u * y * s + v * x, bz: -u * c };
     });
-    // Two triangles make a rhomb; the side they share is left out. Neighbours share the rest.
-    const edges = new Map(), id = P => Math.round(P[0] * 1e4) + ',' + Math.round(P[1] * 1e4);
-    for (const [, A, B, C] of tris) for (const P of [B, C]) {
-      // A zoomed tiling is trimmed to a disc. Both halves of a rhomb share its middle, so they stay or go together.
-      if (Math.hypot(B[0] + C[0], B[1] + C[1]) / 2 * zoom > 0.94) continue;
-      const a = id(A), b = id(P);
-      edges.set(a < b ? a + ':' + b : b + ':' + a, [A[0] * zoom, A[1] * zoom, P[0] * zoom, P[1] * zoom]);
-    }
-    return [...edges.values()];
-  }
-
-  // Girih star: an Islamic star pattern made the way Hankin described. Tile the plane with
-  // octagons and squares, then from the middle of every tile edge send two lines inward at a set
-  // angle until they meet their neighbours. The tiles are never drawn, only the stars they leave.
-  const GIRIH = [[1, 60], [1, 72], [2, 50], [2, 60], [2, 72], [3, 50], [3, 67.5], [3, 76], [4, 60], [4, 72]];
-  function girih(n, degrees) {
-    const tan = Math.tan(degrees * Math.PI / 180), lines = [], inside = (q, k) => Math.hypot(q, k) <= n + 0.5;
-    let far = 0; // the patch of tiles is scaled to fill the unit circle
-    for (let q = 0; q <= n; q++) for (let k = 0; k <= n; k++) if (inside(q, k)) far = Math.max(far, Math.hypot(q, k));
-    const g = 1 / (far + 0.54);
-    const tile = (cx, cy, sides, apothem, a0) => {
-      const h = Math.PI / sides, t = apothem / (Math.cos(h) + Math.sin(h) * tan);
-      for (let i = 0; i < sides; i++) {
-        const a = a0 + i * 2 * h;
-        const P = [cx + Math.cos(a + h) * t, cy + Math.sin(a + h) * t];
-        lines.push([cx + Math.cos(a) * apothem, cy + Math.sin(a) * apothem, ...P],
-          [cx + Math.cos(a + 2 * h) * apothem, cy + Math.sin(a + 2 * h) * apothem, ...P]);
+    for (let j = 0; j < rails; j++) {
+      const strand = [];
+      for (let i = 0; i < n; i++) {
+        const k = nodes.length, neighbors = [j * n + (i + 1) % n, j * n + (i + n - 1) % n];
+        if (i % 6 === 0) {
+          if (j) neighbors.push(k - n);
+          if (j < rails - 1) neighbors.push(k + n);
+        }
+        adj.push(neighbors);
+        if (i % 72 < 6 && (j === 0 || j === rails - 1)) rim.push(k);
+        nodes.push([0, 0]);
+        strand.push({});
       }
-    };
-    for (let q = -n - 1; q <= n; q++) for (let k = -n - 1; k <= n; k++) {
-      if (inside(q, k)) tile(q * g, k * g, 8, g / 2, 0);
-      if (inside(q + 0.5, k + 0.5)) tile((q + 0.5) * g, (k + 0.5) * g, 4, g * (Math.SQRT1_2 - 0.5), Math.PI / 4);
+      orbits.push(strand);
     }
-    return lines;
+    const step = 12;
+    const bands = Array.from({ length: n / step }, (_, i) => ({ start: i * step }));
+    return {
+      layers: 1, sym: q, scale: 1, count: 810, graphs: [{ nodes, adj, rim }], layerOrbits: [orbits],
+      update(time) {
+        const tilt = .42 * Math.sin(time * .59 + .35), co = Math.cos(tilt), si = Math.sin(tilt);
+        for (let i = 0; i < n; i++) {
+          const p = sections[i], twist = (q + 1) * p.a - time * .78;
+          const x = Math.cos(twist), y = Math.sin(twist);
+          p.depth = p.z * co + p.y * si;
+          for (let j = 0; j < rails; j++) {
+            const f = 2 * j / (rails - 1) - 1, bow = .42 * (1 - f * f);
+            const u = width * (x * f - y * bow), v = width * (y * f + x * bow);
+            const ay = p.y + p.ny * u + p.by * v, az = p.z + p.nz * u + p.bz * v;
+            const zoom = 3.2 / (3.35 - az * co - ay * si);
+            const pt = nodes[j * n + i];
+            pt[0] = zoom * (p.x + p.nx * u + p.bx * v);
+            pt[1] = zoom * (ay * co - az * si);
+          }
+        }
+        // Only rebuild the path or animated stroke positions if that mode is in use.
+        if (!uses(2) && !S.greveal) return;
+        const path = this.path = new Path2D();
+        for (let j = 0; j < rails; j++) {
+          path.moveTo(...nodes[j * n]);
+          for (let i = 0; i < n; i++) {
+            const a = nodes[j * n + i], b = nodes[j * n + (i + 1) % n], it = orbits[j][i];
+            path.lineTo(...b);
+            it.x = a[0]; it.y = a[1]; it.dx = b[0] - a[0]; it.dy = b[1] - a[1];
+          }
+        }
+      },
+      animate(time, color, weight) {
+        // Draw back to front so the folds pass over and under one another.
+        bands.sort((a, b) => sections[a.start + step / 2].depth - sections[b.start + step / 2].depth);
+        const base = ctx.globalAlpha;
+        const gradient = light => {
+          const x = .82 * Math.cos(time * .32 + .6), y = .82 * Math.sin(time * .32 + .6);
+          const g = ctx.createLinearGradient(-x, -y, x, y);
+          for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, color(i / 8, light));
+          return g;
+        };
+        const shade = gradient(21), silk = gradient(56), shine = gradient(82);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        for (const { start } of bands) {
+          const p = sections[start + step / 2], light = .66 + p.depth * .68;
+          const trace = (j, dir) => {
+            for (let i = 0; i <= step; i++) ctx.lineTo(...nodes[j * n + (start + (dir > 0 ? i : step - i)) % n]);
+          };
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = base;
+          ctx.beginPath(); trace(0, 1);
+          for (let j = 1; j < rails; j++) ctx.lineTo(...nodes[j * n + (start + step) % n]);
+          trace(rails - 1, -1);
+          for (let j = rails - 2; j >= 0; j--) ctx.lineTo(...nodes[j * n + start]);
+          ctx.fillStyle = shade; ctx.fill();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.beginPath();
+          for (let j = 0; j < rails; j++) {
+            ctx.moveTo(...nodes[j * n + start]); trace(j, 1);
+          }
+          ctx.strokeStyle = silk;
+          ctx.globalAlpha = base * light * .78; ctx.lineWidth = weight; ctx.stroke();
+          ctx.beginPath(); trace(0, 1);
+          ctx.moveTo(...nodes[(rails - 1) * n + start]); trace(rails - 1, 1);
+          ctx.globalAlpha = base * light * .2; ctx.lineWidth = weight * 6; ctx.stroke();
+          ctx.globalAlpha = Math.min(1, base * light); ctx.lineWidth = weight * 1.4;
+          ctx.strokeStyle = shine; ctx.stroke();
+        }
+        // Light runs along individual strands, with a short trail behind each head.
+        for (let j = 0; j < rails; j++) {
+          const at = ((time * (.06 + j * .002) + j * PHI) % 1 + 1) % 1 * n;
+          const i = Math.floor(at), a = nodes[j * n + i], b = nodes[j * n + (i + 1) % n];
+          const x = a[0] + (b[0] - a[0]) * (at - i), y = a[1] + (b[1] - a[1]) * (at - i);
+          ctx.beginPath(); ctx.moveTo(x, y);
+          for (let k = 0; k <= 7; k++) ctx.lineTo(...nodes[j * n + (i + n - k) % n]);
+          ctx.globalAlpha = base * .67; ctx.lineWidth = weight * 1.3; ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, 2.2 * weight, 0, TAU); ctx.fillStyle = '#fff'; ctx.fill();
+          ctx.lineWidth = 6 * weight; ctx.globalAlpha = base * .18; ctx.stroke();
+        }
+      },
+    };
   }
 
-  // Sunflower: seeds a golden angle apart, joined along the two families of spirals the eye picks out
-  function sunflower(t) {
-    const N = lerp(50, 420, t), [f1, f2] = N < 130 ? [8, 13] : N < 330 ? [13, 21] : [21, 34];
-    const at = i => polar(i * GOLDEN, Math.sqrt((i + 0.5) / N) * 0.97), lines = [];
-    for (let i = 0; i < N; i++) for (const f of t < 0.25 ? [] : t < 0.6 ? [f1] : [f1, f2])
-      if (i + f < N) lines.push([...at(i), ...at(i + f)]);
-    return { lines, circles: Array.from({ length: N }, (_, i) => [...at(i), 0.42 / Math.sqrt(N)]) };
+  // Cut one bay of a rose window into panes. Each counter-rotating ring
+  // repeats the same tracery, with the outlines doubling as wire paths.
+  function cathedral(t) {
+    const sym = 2 * lerp(3, 9, t), lines = [], panes = [];
+    const circles = [.465, .494, .95, .985, 1.035].map(r => [0, 0, r]);
+    const pane = (tint, ...pts) => {
+      lines.push(...chain([...pts, pts[0]]));
+      panes.push({ tint, pts });
+    };
+    for (let i = 0; i < sym; i++) {
+      const point = (r, u = 0) => polar(TAU * (i + u / 2) / sym, r);
+      const base = point(.5), tip = point(.95), gem = point(.72);
+      const tone = i % 2 ? .24 : .76;
+      for (const s of [-1, 1]) {
+        const knee = point(.63, s * .58), hip = point(.75, s * .62), arch = point(.865, s * .34);
+        pane(tone, base, knee, gem);
+        pane(1 - tone, gem, knee, hip);
+        pane(tone + .19 * s, gem, hip, arch);
+        pane(tone - .19 * s, gem, arch, tip);
+        pane(.48, base, point(.53, s), knee);
+        pane(.36, tip, arch, point(.91, s));
+        pane(i % 2, hip, point(.69, s), point(.91, s), arch);
+        pane(.52, tip, point(.98, s * .5), point(1.035));
+      }
+      pane(.15, point(.64), point(.72, .25), point(.8), point(.72, -.25));
+      pane(.88, point(.83, 1), point(.95, .69), point(1.018, 1), point(.95, 1.31));
+      circles.push([...gem, .029], [...point(.61, 1), .051]);
+    }
+    return {
+      layers: 4, scale: .467, sym, lines, circles, count: 810,
+      paint(c, color, weight, pos) {
+        c.globalCompositeOperation = 'source-over';
+        c.lineJoin = 'round';
+        for (const { tint, pts } of panes) {
+          const fill = c.createLinearGradient(...pts[0], ...pts[2]);
+          const h = Math.abs(tint - pos * .65);
+          fill.addColorStop(0, color(h, 19));
+          fill.addColorStop(.72, color(h, 51));
+          fill.addColorStop(1, color(h + .1, 76));
+          c.fillStyle = fill;
+          c.beginPath();
+          for (const p of pts) c.lineTo(...p);
+          c.closePath(); c.fill();
+          c.strokeStyle = '#090619'; c.lineWidth = weight * 2.9;
+          c.stroke();
+          c.strokeStyle = color(.96, 88, .75); c.lineWidth = weight * .65;
+          c.stroke();
+        }
+        for (const [x, y, r] of circles) {
+          c.beginPath(); c.arc(x, y, r, 0, TAU);
+          if (r < .1) {
+            const jewel = c.createRadialGradient(x, y, 0, x, y, r);
+            jewel.addColorStop(0, color(.98, 96));
+            jewel.addColorStop(.4, color(.82, 59));
+            jewel.addColorStop(1, color(.29, 16));
+            c.fillStyle = jewel; c.fill();
+          }
+          c.strokeStyle = color(.96, 84); c.lineWidth = weight * 1.05;
+          c.stroke();
+        }
+        c.globalCompositeOperation = 'lighter';
+        c.strokeStyle = color(.53, 68, .21); c.lineWidth = weight * 5;
+        c.stroke(this.path);
+        if (pos === 1) {
+          c.beginPath(); c.arc(0, 0, .45, 0, TAU); c.fillStyle = color(.95, 85); c.fill();
+        }
+      },
+    };
+  }
+
+  // The near edge of each orbit sweeps across the dark core. The far edge
+  // bends over it. Both the animated traces and the wire graph use this curve.
+  function eclipse(t) {
+    const orbit = (u, a) => {
+      const r = .61 + u * 1.18, x = r * Math.cos(a), y = Math.sin(a);
+      const lift = y < 0 ? (.49 + .13 * u) * Math.exp(-x * x / (.34 + .16 * u)) : 0;
+      return [x, y * (.135 * r + lift)];
+    };
+    const lines = [], circles = [[0, 0, .5], [0, 0, .56], [0, 0, .96]];
+    const bands = lerp(4, 12, t);
+    for (let j = 0; j <= bands; j++) {
+      const pts = Array.from({ length: 129 }, (_, i) => orbit(j / bands, i * TAU / 128));
+      lines.push(...chain(pts));
+    }
+    return {
+      lines, circles, layers: 1, scale: 1, sym: 4, fine: true, count: 700, aspect: 1.72, core: .5,
+      rotation: time => -.18 + .16 * Math.sin(time * .27),
+      paint(c, color, weight) {
+        // A hot, narrow rim with a much wider corona.
+        const halo = c.createRadialGradient(0, 0, 0, 0, 0, 1.08);
+        for (const [r, p, l, opacity] of [[0,0,1,1],[.443,0,2,1],[.46,.78,35,.6],[.465,.88,92,1],
+          [.473,.67,50,.6],[.54,.38,46,.22],[.78,.18,40,.08],[1,0,35,0]]) {
+          halo.addColorStop(r, color(p, l, opacity));
+        }
+        c.fillStyle = halo;
+        c.fillRect(-1.08, -1.08, 2.16, 2.16);
+        const stroke = (width, ink) => {
+          c.lineWidth = weight * width; c.strokeStyle = ink; c.stroke();
+        };
+        for (let j = 0; j < 14 * bands; j++) {
+          const u = noise(j, 8), a = noise(j, 9) * TAU;
+          c.beginPath();
+          c.arc(0, 0, .5 + .49 * u ** 2.8, a, a + .02 + noise(7, j) * 2);
+          stroke(.45 + noise(j, 3), color(1 - u, 75, .6 - .53 * u));
+        }
+        // Long exposures of the disk, brightest where the near and far rims meet.
+        for (let j = 0; j < bands * 16; j++) {
+          const u = noise(j, 4), start = noise(3, j) * TAU;
+          const span = .12 + noise(j, 2) * 4;
+          c.beginPath();
+          for (let k = 0; k <= 100; k++) c.lineTo(...orbit(u, start + span * k / 100));
+          stroke(.4 + noise(j, 5), color(1 - u, 67, .18 + .4 * (1 - u)));
+          stroke(7, color(.85 - .7 * u, 48, .03));
+        }
+        c.beginPath();
+        c.arc(0, 0, .962, 0, TAU);
+        c.setLineDash([.003, .021]);
+        stroke(1.35, color(.72, 76, .85));
+      },
+      animate(time, color, weight) {
+        // Streaks orbit faster toward the core.
+        for (let j = 0; j < bands * 2; j++) {
+          const u = (j + .5) / (bands * 2);
+          const a = j * GOLDEN + time * 2 / (.8 + u);
+          ctx.beginPath();
+          for (let k = 0; k < 16; k++) ctx.lineTo(...orbit(u, a - k * .012));
+          ctx.lineWidth = 1.3 * weight;
+          ctx.strokeStyle = color(1 - u, 84, .72);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(...orbit(u, a), 1.9 * weight, 0, TAU);
+          ctx.fillStyle = color(1 - u, 92); ctx.fill();
+        }
+      },
+    };
   }
 
   // A rosette of elliptical loops. The centre line of each petal is also the
@@ -1916,33 +2081,32 @@
         dots.arc(dx, dy, .0028, 0, TAU);
       }
     }
-    return { layers: 3, scale: .64, sym, lines, path, loops, dots, lace, stars, fine: true, count: 700 };
+    return { layers: 3, scale: .64, sym, lines, path, loops, dots, lace, stars, fine: true, count: 700, paint: paintResonance };
   }
 
   // Unit-radius shapes, each drawn as nested counter-rotating layers.
   // t is the complexity slider, 0 (sparse) to 1 (dense), and i is its step, 0 to 9.
   // fine marks shapes built from many short pieces: those light up in rings when played, and
   // count says how many strokes' worth of ink they hold.
-  const SHAPES = [
-    t => ({ layers: lerp(2, 6, t), scale: 0.72, ...weave(6, t < 0.15 ? 0 : t > 0.85 ? 2 : 1, 0.6, 1, lerp(5, 23, t)) }),
-    t => ({ layers: lerp(2, 5, t), scale: 0.7,  ...weave(lerp(5, 12, t), 1, 0.78, 1, lerp(5, 20, t)) }),
-    t => ({ layers: lerp(2, 5, t), scale: 0.74, ...weave(lerp(5, 13, t), 0, 1, 2, lerp(8, 24, t)) }),
-    t => ({ layers: lerp(1, 3, t), scale: 0.5,  circles: [[0, 0, 1], ...hexPts(lerp(1, 4, t))] }),
-    t => {
+  const SHAPES = {
+    0: t => ({ layers: lerp(2, 6, t), scale: 0.72, ...weave(6, t < 0.15 ? 0 : t > 0.85 ? 2 : 1, 0.6, 1, lerp(5, 23, t)) }),
+    1: t => ({ layers: lerp(2, 5, t), scale: 0.7,  ...weave(lerp(5, 12, t), 1, 0.78, 1, lerp(5, 20, t)) }),
+    2: t => ({ layers: lerp(2, 5, t), scale: 0.74, ...weave(lerp(5, 13, t), 0, 1, 2, lerp(8, 24, t)) }),
+    3: t => ({ layers: lerp(1, 3, t), scale: 0.5,  circles: [[0, 0, 1], ...hexPts(lerp(1, 4, t))] }),
+    4: t => {
       const u = t >= 0.3 ? 0.2 : 1 / 3; // circle radius; the sparse form has one ring, so it fills the space
       const pts = [[0, 0], ...ring(6, 2 * u), ...(t >= 0.3 ? ring(6, 4 * u) : []), ...(t >= 0.75 ? ring(6, 2 * u * Math.sqrt(3), TAU / 12) : [])];
       return { layers: lerp(1, 3, t), scale: 0.5, lines: allPairs(pts), circles: disc(pts, u) };
     },
-    t => ({ layers: lerp(1, 5, t), scale: 0.62, lines: allPairs(ring(lerp(6, 22, t), 1)), circles: [[0, 0, 1]] }),
-    t => ({ layers: lerp(1, 5, t), scale: 0.62, circles: disc(ring(lerp(8, 48, t), 0.5), 0.5) }),
-    t => ({ layers: 1, scale: 1, sym: 5, fine: true, ...sunflower(t) }),
-    (t, i) => ({ layers: lerp(2, 4, t), scale: 0.66, sym: SPIRO[i][0], fine: true, count: SPIRO[i][0] * SPIRO[i][1] * 6, lines: spiro(...SPIRO[i]) }),
-    (t, i) => ({ layers: Math.max(1, i - 4), scale: 0.62, sym: 6, fifths: true, ...fifths(i) }),
-    (t, i) => solids(NESTS[i]),
-    (t, i) => ({ layers: 1, scale: 1, sym: 5, lines: penrose(...PENROSE[i]) }),
-    (t, i) => ({ layers: 1, scale: 1, sym: 8, lines: girih(...GIRIH[i]) }),
-    resonance,
-  ];
+    5: t => ({ layers: lerp(1, 5, t), scale: 0.62, lines: allPairs(ring(lerp(6, 22, t), 1)), circles: [[0, 0, 1]] }),
+    6: t => ({ layers: lerp(1, 5, t), scale: 0.62, circles: disc(ring(lerp(8, 48, t), 0.5), 0.5) }),
+    9: (t, i) => ({ layers: Math.max(1, i - 4), scale: 0.62, sym: 6, fifths: true, ...fifths(i) }),
+    10: (t, i) => solids(NESTS[i]),
+    13: resonance,
+    14: eclipse,
+    15: cathedral,
+    16: fluxKnot,
+  };
   // Strokes that are copies of each other under the figure's symmetry sit at the same distance
   // from the centre and have the same size. Each such set is an orbit: one ring of matching strokes.
   // Returns the orbits from the centre outward, each ordered by angle around the figure.
@@ -2446,46 +2610,61 @@
 
   // Rasterize each register's fine contours once. Rotation, breathing and
   // brightness still follow every frame. The slow tint drift moves in small steps.
-  const roseLayers = [];
-  function drawResonance(shape, index, radius, pos, alpha) {
-    const layer = roseLayers[index] ||= document.createElement('canvas');
+  const artLayers = [];
+  function drawArtwork(shape, index, radius, pos, alpha) {
     const drift = 5 * Math.round(S.greact * live.hue / 5);
-    const key = [S.gcomplex, S.hue, S.spread, drift, S.gsat, S.gline, radius, DPR].join();
+    const weight = S.gline / radius;
+    const color = (p, l, a = 1) => `hsla(${S.hue + drift + S.spread * p},${S.gsat * 100}%,${l}%,${a})`;
+    // Lift fine lines at low opacity while leaving headroom for louder chords.
+    ctx.globalAlpha = (1 - (1 - Math.min(1, alpha)) ** 3) * (1 - .4 * pos);
+    if (!shape.paint) return shape.animate(geoT, color, weight);
+    const key = [S.gshape, S.gcomplex, S.hue, S.spread, drift, S.gsat, S.gline, radius, DPR].join();
+    const aspect = shape.aspect || 1;
+    const layer = artLayers[index] ||= document.createElement('canvas');
     if (key !== layer.dataset.key) {
       layer.dataset.key = key;
       const size = Math.min(1800, Math.ceil(radius * 2.2 * Math.max(1.5, DPR)));
-      layer.width = layer.height = size;
+      layer.width = Math.ceil(size * aspect); layer.height = size;
       const c = layer.getContext('2d'), scale = size / 2.2;
-      c.setTransform(scale, 0, 0, scale, size / 2, size / 2);
+      c.setTransform(scale, 0, 0, scale, layer.width / 2, size / 2);
       c.globalCompositeOperation = 'lighter';
-      const weight = S.gline / radius;
-      function tint(light) {
-        const g = c.createLinearGradient(-1, -.3, 1, .3);
-        for (let j = 0; j <= 4; j++) {
-          const hue = S.hue + drift + S.spread * (.32 + j * .14 - pos * .29);
-          g.addColorStop(j / 4, `hsl(${hue},${S.gsat * 100}%,${light}%)`);
-        }
-        return g;
-      }
-      const line = (path, width, opacity, ink) => {
-        c.globalAlpha = opacity;
-        c.strokeStyle = ink;
-        c.lineWidth = weight * width;
-        c.stroke(path);
-      };
-      const bright = tint(82), rich = tint(65);
-      line(shape.lace, .85, .72, bright);
-      line(shape.loops, .7, .55, rich);
-      line(shape.loops, 5, .085, rich);
-      line(shape.path, 1, .85, bright);
-      c.fillStyle = bright;
-      c.globalAlpha = .88;
-      c.fill(shape.dots);
-      c.globalAlpha = 1;
-      c.fill(shape.stars);
+      shape.paint(c, color, weight, pos);
     }
-    ctx.globalAlpha = Math.min(1, alpha * 2.12) * (1 - .4 * pos);
-    ctx.drawImage(layer, -1.1, -1.1, 2.2, 2.2);
+    if (shape.core) {
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.beginPath(); ctx.arc(0, 0, shape.core, 0, TAU);
+      ctx.fillStyle = '#02020b'; ctx.fill();
+      ctx.globalCompositeOperation = 'lighter';
+    }
+    ctx.drawImage(layer, -1.1 * aspect, -1.1, 2.2 * aspect, 2.2);
+    shape.animate?.(geoT, color, weight);
+  }
+
+  function paintResonance(c, color, weight, pos) {
+    function tint(light) {
+      const g = c.createLinearGradient(-1, -.3, 1, .3);
+      for (let j = 0; j <= 4; j++) {
+        const hue = .32 + j * .14 - pos * .29;
+        g.addColorStop(j / 4, color(hue, light));
+      }
+      return g;
+    }
+    const line = (path, width, opacity, ink) => {
+      c.globalAlpha = opacity;
+      c.strokeStyle = ink;
+      c.lineWidth = weight * width;
+      c.stroke(path);
+    };
+    const bright = tint(82), rich = tint(65);
+    line(this.lace, .85, .72, bright);
+    line(this.loops, .7, .55, rich);
+    line(this.loops, 5, .085, rich);
+    line(this.path, 1, .85, bright);
+    c.fillStyle = bright;
+    c.globalAlpha = .88;
+    c.fill(this.dots);
+    c.globalAlpha = 1;
+    c.fill(this.stars);
   }
 
   let geoT = 0;
@@ -2497,7 +2676,8 @@
     if (!wire) wires.length = 0;
     if ((S.gopacity <= 0 && !wire) || keyTop < 40) return;
     const shape = currentShape();
-    const R = (shape.loops ? Math.min(stageWidth * .43, keyTop * .325, Math.max(40, keyTop * .46 - 63))
+    const artwork = shape.paint || shape.animate;
+    const R = (artwork ? Math.min(stageWidth * .43 / (shape.aspect || 1), keyTop * .325, Math.max(40, keyTop * .46 - 63))
       : Math.min(stageWidth * .48, keyTop * .54)) * S.gsize;
     const cx = stageWidth / 2, cy = keyTop / 2;
     const sym = shape.sym || 6, reveal = S.greveal === 1, lw = S.gline;
@@ -2507,9 +2687,9 @@
     ctx.globalCompositeOperation = 'lighter';
     const tf = []; // per layer: [rotation, scale]
     for (let i = 0; i < shape.layers; i++) {
-      const rot = i * GOLDEN + geoT * 0.25 * (1 + 0.23 * i) * (i % 2 ? -1 : 1);
+      const rot = shape.rotation?.(geoT) ?? i * GOLDEN + geoT * 0.25 * (1 + 0.23 * i) * (i % 2 ? -1 : 1);
       const pos = shape.layers > 1 ? i / (shape.layers - 1) : 0.5; // layer's register, bass outside
-      const lv = react * bandAt(pos * (BANDS - 1));
+      const lv = react * (shape.layers === 1 ? live.energy : bandAt(pos * (BANDS - 1)));
       const s = R * shape.scale ** i * (1 + 0.03 * Math.sin(geoT * 0.9 + i * 1.7))
         * (1 + 0.1 * lv + 0.04 * react * live.energy);
       tf.push([rot, s]);
@@ -2522,8 +2702,8 @@
       // so they stay in screen pixels.
       ctx.save();
       ctx.translate(cx, cy); ctx.rotate(rot); ctx.scale(s, s);
-      if (shape.loops && !wire) {
-        drawResonance(shape, i, R * shape.scale ** i, pos, alpha);
+      if (artwork && !wire) {
+        drawArtwork(shape, i, R * shape.scale ** i, pos, alpha);
         ctx.restore();
         continue;
       }
@@ -2544,20 +2724,82 @@
     ctx.restore();
   }
 
-  // Rounded bar whose sides follow off(y), a sideways shift that varies with height
-  function wavyRect(c, x, y, w, h, r, off) {
-    r = Math.min(r, w / 2, h / 2);
-    const y1 = y + h, a = Math.max(y + r, -20), b = Math.min(y1 - r, H + 20);
-    c.moveTo(x + off(y1 - r), y1 - r);
-    for (let yy = b; yy > a; yy -= 5) c.lineTo(x + off(yy), yy);
-    c.lineTo(x + off(y + r), y + r);
-    c.arcTo(x + off(y), y, x + w / 2 + off(y), y, r);
-    c.arcTo(x + w + off(y), y, x + w + off(y + r), y + r, r);
-    for (let yy = a; yy < b; yy += 5) c.lineTo(x + w + off(yy), yy);
-    c.lineTo(x + w + off(y1 - r), y1 - r);
-    c.arcTo(x + w + off(y1), y1, x + w / 2 + off(y1), y1, r);
-    c.arcTo(x + off(y1), y1, x + off(y1 - r), y1 - r, r);
-    c.closePath();
+  // Both designs travel with the struck end of the note. Start at the first
+  // visible repeat, so a key held for minutes costs no more than a short chord.
+  function drawHelix(x, top, w, bottom, ink, released) {
+    const cx = x + w / 2, step = Math.max(30, w * 2.4);
+    const front = new Path2D(), back = new Path2D(), bridges = new Path2D(), nodes = new Path2D();
+    const radius = Math.max(1, w * .13);
+    const first = Math.max(0, Math.floor(-top / step) - 1);
+    for (let i = first; top + i * step < bottom; i++) {
+      const y = top + i * step, last = released && bottom - y < step * 1.42;
+      const rise = last ? bottom - y : step;
+      const dx = (i % 2 ? 1 : -1) * w * .41 * Math.min(1, rise / w);
+      for (const side of [-1, 1]) {
+        const p = side === 1 ? front : back;
+        p.moveTo(cx, y);
+        p.quadraticCurveTo(cx + side * 2 * dx, y + rise / 2, cx, y + rise);
+      }
+      // Follow the same quadratic profile as the two strands.
+      for (let j = 1; j < 6; j++) {
+        const t = j / 6, span = 4 * t * (1 - t) * dx;
+        bridges.moveTo(cx - span, y + rise * t);
+        bridges.lineTo(cx + span, y + rise * t);
+      }
+      nodes.moveTo(cx + radius, y);
+      nodes.arc(cx, y, radius, 0, TAU);
+      if (last) {
+        nodes.moveTo(cx + radius, bottom);
+        nodes.arc(cx, bottom, radius, 0, TAU);
+        break;
+      }
+    }
+    bctx.beginPath(); bctx.rect(x, top, w, bottom - top); bctx.clip();
+    const stroke = (path, width, color) => {
+      bctx.lineWidth = width; bctx.strokeStyle = color; bctx.stroke(path);
+    };
+    stroke(front, w * .36, ink(0, -8, .28));
+    bctx.shadowBlur = 0;
+    stroke(bridges, 1, ink(8, 15, .42));
+    stroke(back, Math.max(1, w * .12), ink(24, -2, .85));
+    stroke(front, Math.max(1.5, w * .18), ink(-9, 0, .95));
+    stroke(front, Math.max(.7, w * .054), ink(0, 35, .8));
+    bctx.fillStyle = ink(0, 40); bctx.fill(nodes);
+  }
+
+  // A cut crystal with tapered ends and two planes of opposing facets.
+  // The moving reflection is light on the faces, not a change in silhouette.
+  function drawCrystal(x, top, w, bottom, ink, now) {
+    const right = x + w, cx = x + w / 2, bevel = Math.min(w * 1.4, (bottom - top) * .4);
+    const prism = new Path2D();
+    prism.moveTo(cx, top); prism.lineTo(right, top + bevel);
+    prism.lineTo(right, bottom - bevel); prism.lineTo(cx, bottom);
+    prism.lineTo(x, bottom - bevel); prism.lineTo(x, top + bevel); prism.closePath();
+    bctx.fillStyle = ink(12, -25, .94); bctx.fill(prism);
+    bctx.shadowBlur = 0;
+    bctx.clip(prism);
+    const step = Math.max(21, w * 1.74), seam = new Path2D();
+    const cool = ink(-32, 0, .8), warm = ink(29, 6, .54), shine = ink(0, 35);
+    const face = (color, x1, y1, x2, y2, x3, y3) => {
+      bctx.beginPath(); bctx.moveTo(x1, y1); bctx.lineTo(x2, y2); bctx.lineTo(x3, y3);
+      bctx.fillStyle = color; bctx.fill();
+    };
+    const phase = reducedMotion.matches ? 0 : now * .003;
+    // Each triangle shares an edge with its neighbour. Split it into three
+    // faces around a slightly different high point for each cut.
+    for (let i = Math.max(0, Math.floor(-top / step)) - 1; top + i * step < bottom; i++) {
+      const y = top + i * step, a = i % 2 ? right : x, b = i % 2 ? x : right;
+      const ridge = a + (b - a) * (.42 + .21 * Math.sin(i * 2.3 + x));
+      const mid = y + step * (1 + .3 * Math.cos(i * 1.7 + x));
+      face(i % 2 ? warm : cool, a, y, ridge, mid, a, y + step * 2);
+      bctx.globalAlpha = .25 + .22 * Math.sin(phase + i * 1.4 + x);
+      face(shine, a, y, b, y + step, ridge, mid);
+      bctx.globalAlpha = 1;
+      seam.moveTo(a, y); seam.lineTo(ridge, mid); seam.lineTo(a, y + step * 2);
+    }
+    bctx.strokeStyle = ink(0, 26, .58);
+    bctx.lineWidth = Math.max(.8, w * .039); bctx.stroke(seam);
+    bctx.strokeStyle = shine; bctx.lineWidth = Math.max(1.5, w * .11); bctx.stroke(prism);
   }
 
   // ---------- Dissolve: bars past the line turn into wisps of smoke ----------
@@ -2901,19 +3143,21 @@
     ctx.drawImage(sky, 0, 0);
   }
 
-  // The opening view previews light rising from the keys without producing
-  // fake MIDI, audio or staff entries. Live performance always takes over.
+  // Ambient light bars never trigger notes, sound or staff entries.
+  // In the two-octave view snap the beams to the visible white keys.
+  const beams = [[2,.08],[5,.17],[8,.34],[10,.13],[12,.23],[15,.11],[18,.18],[21,.065],
+    [28,.09],[32,.15],[36,.09],[38,.29],[40,.17],[43,.38],[45,.11],[48,.19]];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-  function drawPrelude(top, ww, now) {
+  function drawLightBars(top, ww, now) {
     const time = reducedMotion.matches ? 0 : now * .00025;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    for (const [key, height] of [[2,.08],[5,.17],[8,.34],[10,.13],[12,.23],[15,.11],
-        [18,.18],[21,.065],[28,.09],[32,.15],[36,.09],[38,.29],[40,.17],[43,.38],[45,.11],[48,.19]]) {
-      const x = (key + .5) * ww, hue = S.hue + S.spread * key / 52;
+    for (const [key, height] of beams) {
+      const lane = Math.floor((key + .5) * whiteCount / 52);
+      const x = (lane + .5) * ww, hue = S.hue + S.spread * key / 52;
       const h = top * height * (1 + .14 * Math.sin(time + key));
-      const w = Math.max(2, ww * .28);
+      const w = Math.max(2, W / 52 * .28);
       const beam = gradient('beam:' + hue, () => {
         const g = ctx.createLinearGradient(0, 0, 0, -1);
         g.addColorStop(0, `hsla(${hue},100%,80%,.94)`);
@@ -2950,8 +3194,7 @@
   }
 
   // ---------- Render ----------
-  const cores = []; // bar cores waiting to be drawn this frame, eight values each
-  const barPath = (off, x, y, w, h, r) => { off ? wavyRect(bctx, x, y, w, h, r, off) : bctx.roundRect(x, y, w, h, r); };
+  const cores = []; // Classic cores waiting to be drawn this frame, seven values each
   let last = performance.now();
   function frame(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
@@ -2996,7 +3239,8 @@
       try { drawGeometry(dt, now, keyTop); } finally { ctx = main; }
     } else drawGeometry(dt, now, keyTop);
     drawWeather(dt, now, keyTop);
-    if (preview && !typing && S.sky && !bgImage && S.nmode === 1 && S.stype !== 2) drawPrelude(keyTop, ww, now);
+    const intro = preview && !typing && !bgImage && S.nmode === 1 && S.stype !== 2;
+    if (S.lightbars === 2 || (S.lightbars === 1 && intro)) drawLightBars(keyTop, ww, now);
 
     // Bars
     bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -3005,34 +3249,27 @@
     bctx.beginPath(); bctx.rect(0, 0, W, keyTop); bctx.clip();
     bctx.globalCompositeOperation = 'lighter';
     cores.length = 0;
+    let hasBars = false;
     if (!fastGlow) bctx.shadowBlur = S.glow * 34 * DPR;
     for (let i = bars.length - 1; i >= 0; i--) {
       const b = bars[i], g = keyGeo[b.note];
       // Bars are only drawn in the Note visualizer. Elsewhere a bar lasts as long as its key is down.
-      if (modeOf(b) !== 1) { if (b.end != null) bars.splice(i, 1); continue; }
-      let yTop = keyTop - (now - b.start) / 1000 * pps;
+      if (modeOf(b) !== 1) {
+        if (b.smear) { b.smear.end = now; b.smear = null; }
+        if (b.end != null) bars.splice(i, 1);
+        continue;
+      }
+      const head = keyTop - (now - b.start) / 1000 * pps;
       const yBot = b.end == null ? keyTop : keyTop - (now - b.end) / 1000 * pps;
       const dLine = keyTop * (1 - Math.min(1, Math.max(0.02, S.dheight + b.jh * 0.05))), dGone = dLine - dZone;
       if (yBot < (dOn ? dGone : -40)) { if (b.smear) b.smear.end ??= now; bars.splice(i, 1); continue; }
-      if (dOn) yTop = Math.max(yTop, dGone); // nothing of it is left past the fade
+      const yTop = dOn ? Math.max(head, dGone) : head;
+      hasBars = true;
       const kw = g.w * ww, w = Math.max(2, kw * S.width * girth(b.vel));
       const x = g.x * ww + (kw - w) / 2;
       const h = Math.max(yBot - yTop, 3);
       const r = Math.min(w / 2, h / 2) * S.round;
       const ve = feel(b.vel), light = 48 + ve * 22;
-
-      // Wiggle: a wave runs along the bar so every part of it sways side to side as it climbs.
-      // It eases in from zero at the key, so the bar still leaves from the key it belongs to.
-      // With the Fire strip the bar is a column of flame: its sides sway a touch, more so
-      // the further up from its base.
-      const amp = S.wiggle * ww * 1.3, phase = b.note * 0.9, flame = S.stype === 2, famp = w * 0.04;
-      const off = amp > 0.05 || flame ? y => {
-        const d = keyTop - y;
-        let o = amp > 0.05 ? amp * Math.min(1, d / (ww * 3)) * Math.sin(d * 0.028 + now * 0.005 + phase) : 0;
-        if (flame) o += famp * Math.min(1, (yBot - y) / (ww * 4)) *
-          (0.6 * Math.sin(y * 0.03 + now * 0.004 + phase) + 0.4 * Math.sin(y * 0.07 - now * 0.006 + phase * 2));
-        return o;
-      } : null;
 
       // Shed particles along the bar; the rate tapers with height but never reaches zero
       if (S.shed > 0) {
@@ -3045,7 +3282,7 @@
           for (let k = Math.floor(want + Math.random()); k > 0; k--) {
             const sy = y0 + Math.random() * len;
             spawn(
-              x + Math.random() * w + (off ? off(sy) : 0),
+              x + Math.random() * w,
               sy,
               (Math.random() - 0.5) * 60 * S.pspread * S.pspeed,
               (Math.random() * 70 - 15) * S.pspeed,
@@ -3065,48 +3302,65 @@
           const hue = hueOf(b.note, b.vel), sp = Math.max(0, S.sspread * (1 + b.js * 0.2));
           for (let k = Math.floor(want + Math.random()); k > 0; k--) {
             const sy = o0 + Math.random() * (o1 - o0);
-            puff(x + Math.random() * w + (off ? off(sy) : 0), sy, -pps * (0.3 + Math.random() * 0.3), w, hue + (Math.random() - 0.5) * 20, sp);
+            puff(x + Math.random() * w, sy, -pps * (0.3 + Math.random() * 0.3), w, hue + (Math.random() - 0.5) * 20, sp);
           }
         }
-        if (b.smear) b.smear.end ??= now;
       }
 
-      // Reaching the top of the screen: spread a little left and right, then fade once the tail is through
-      if (yTop <= 0 && !dOn) {
+      // A preset can change speed or dissolve while a note touches the top.
+      // Fade its glow whenever the bar leaves that edge, even mid-note.
+      if (yTop <= 0 && yBot > 0 && !dOn) {
         if (!b.smear) smears.push(b.smear = { w, hue: hueOf(b.note, b.vel) | 0, start: now, end: null });
-        if (yBot > 0) b.smear.x = x + w / 2 + (off ? off(0) : 0);
-        else b.smear.end ??= now;
+        b.smear.x = x + w / 2;
+      } else if (b.smear) {
+        b.smear.end = now;
+        b.smear = null;
       }
 
       if (!fastGlow) bctx.shadowColor = colorOf(b.note, 60, 1, b.vel);
-      if (dOn) { // solid up to the line, then fading out to nothing at dGone
-        const fg = bctx.createLinearGradient(0, dLine, 0, dGone);
-        fg.addColorStop(0, colorOf(b.note, light, 0.92, b.vel)); fg.addColorStop(1, colorOf(b.note, light, 0, b.vel));
-        bctx.fillStyle = fg;
-      } else if (flame) { // white-hot at the base, the note's flame colour, then deep red at the tip
+      // A shared palette keeps every strand and facet in the note's register
+      // and fades all of them together at this particular note's dissolve line.
+      const flame = S.stype === 2, hue = hueOf(b.note, b.vel);
+      const ink = (shift, lift, alpha = 1) => {
+        const tint = hue + shift * (flame ? .3 : 1), l = light + lift - (g.black ? 10 : 0);
+        const pigment = `hsla(${tint}, 95%, ${l}%, ${alpha})`;
+        if (dOn) {
+          const fg = bctx.createLinearGradient(0, dLine, 0, dGone);
+          fg.addColorStop(0, pigment); fg.addColorStop(1, `hsla(${tint}, 95%, ${l}%, 0)`);
+          return fg;
+        }
+        if (!flame) return pigment;
         const fg = bctx.createLinearGradient(0, yBot, 0, yTop);
-        fg.addColorStop(0, 'hsla(50, 100%, 80%, 0.95)');
-        fg.addColorStop(0.3, colorOf(b.note, light, 0.92, b.vel));
-        fg.addColorStop(1, 'hsla(2, 100%, 36%, 0.85)');
-        bctx.fillStyle = fg;
-      } else bctx.fillStyle = colorOf(b.note, light, 0.92, b.vel);
-      bctx.beginPath(); barPath(off, x, yTop, w, h, r); bctx.fill();
+        fg.addColorStop(0, `hsla(50, 100%, ${80 + lift}%, ${alpha})`);
+        fg.addColorStop(.3, pigment);
+        fg.addColorStop(1, `hsla(2, 100%, ${36 + lift}%, ${alpha})`);
+        return fg;
+      };
+      if (S.nstyle) {
+        bctx.save();
+        if (S.nstyle === 1) drawHelix(x, head, w, yTop + h, ink, b.end != null);
+        else drawCrystal(x, head, w, yTop + h, ink, now);
+        bctx.restore();
+        continue;
+      }
+      bctx.fillStyle = ink(0, 0, .92);
+      bctx.beginPath(); bctx.roundRect(x, yTop, w, h, r); bctx.fill();
 
       // The bright core goes on after the glow, so the glow keeps the bar's colour
       const cw = w * 0.42;
-      cores.push(off, x + (w - cw) / 2, yTop + r * 0.5, cw, Math.max(h - r, 1), cw / 2 * S.round, 0.16 + ve * 0.2, dOn ? dLine : NaN);
+      cores.push(x + (w - cw) / 2, yTop + r * 0.5, cw, Math.max(h - r, 1), cw / 2 * S.round, 0.16 + ve * 0.2, dOn ? dLine : NaN);
     }
     bctx.shadowBlur = 0;
-    if (fastGlow && S.glow > 0 && cores.length) glowBars();
+    if (fastGlow && S.glow > 0 && hasBars) glowBars();
     const coreRGB = S.stype === 2 ? '255,236,170' : '255,255,255'; // a flame burns yellow at its heart
-    for (let i = 0; i < cores.length; i += 8) {
-      const a = cores[i + 6], line = cores[i + 7];
+    for (let i = 0; i < cores.length; i += 7) {
+      const a = cores[i + 5], line = cores[i + 6];
       if (line === line) { // a dissolving bar's core fades with it
         const fg = bctx.createLinearGradient(0, line, 0, line - dZone);
         fg.addColorStop(0, `rgba(${coreRGB},${a})`); fg.addColorStop(1, `rgba(${coreRGB},0)`);
         bctx.fillStyle = fg;
       } else bctx.fillStyle = `rgba(${coreRGB},${a})`;
-      bctx.beginPath(); barPath(cores[i], cores[i + 1], cores[i + 2], cores[i + 3], cores[i + 4], cores[i + 5]); bctx.fill();
+      bctx.beginPath(); bctx.roundRect(cores[i], cores[i + 1], cores[i + 2], cores[i + 3], cores[i + 4]); bctx.fill();
     }
     bctx.restore();
 
@@ -3147,27 +3401,6 @@
       p.life -= dt;
       if (p.life <= 0) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
       const a = p.life / p.max;
-      if (p.t === 1) { // Flame: buoyant, it rises on its own and flickers side to side as it cools
-        p.vx += (Math.random() - 0.5) * 320 * S.pspread * S.pspeed * dt;
-        p.vx *= Math.pow(0.3, dt);
-        p.vy = p.vy * Math.pow(0.5, dt) - 150 * S.pspeed * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        const r = p.size * (0.55 + 0.45 * a + 1.4 * a * (1 - a)), d = r * 4.6, dh = d * FH / FW * (1 + Math.min(0.6, Math.abs(p.vy) / 400));
-        ctx.globalAlpha = Math.min(1, a * 1.6);
-        ctx.drawImage(flameSprites, Math.min(FLAME_STEPS - 1, (1 - a) * FLAME_STEPS | 0) * FW, 0, FW, FH, p.x - d / 2, p.y - dh * 0.66, d, dh);
-        continue;
-      }
-      if (p.t === 2) { // Water: thrown up, it falls back under gravity and is gone once it reaches the keys
-        p.vx += (Math.random() - 0.5) * 60 * S.pspread * S.pspeed * dt;
-        p.vx *= Math.pow(0.6, dt);
-        p.vy += 650 * S.pspeed * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        if (p.vy > 0 && p.y > keyTop) { particles[i] = particles[particles.length - 1]; particles.pop(); continue; }
-        const d = p.size * 1.15 * CELL / DOT, dh = d * (1 + Math.min(1.6, Math.abs(p.vy) / 450));
-        ctx.globalAlpha = Math.min(1, a * 3) * 0.85;
-        ctx.drawImage(dropSprites, Math.min(DROP_TONES - 1, a * DROP_TONES | 0) * CELL, 0, CELL, CELL, p.x - d / 2, p.y - dh / 2, d, dh);
-        continue;
-      }
       p.vx += (Math.random() - 0.5) * 240 * S.pspread * S.pspeed * dt;
       p.vy *= Math.pow(0.35, dt);
       p.x += p.vx * dt; p.y += p.vy * dt;
