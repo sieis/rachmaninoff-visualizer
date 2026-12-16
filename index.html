@@ -1110,6 +1110,76 @@
   layoutKeys();
   smallScreen.addEventListener('change', layoutKeys);
 
+  // The strip is the rear edge of the keybed. Notes, sparks and lights
+  // always leave from this edge, unaffected by the camera or key travel.
+  const keyCenter = (g, ww) => (g.x + g.w / 2) * ww;
+
+  // Rotate a key about its back edge. Distance toward the player projects
+  // down the screen and slightly outward. Height projects straight up.
+  function projectKey(g, ww, kh, press) {
+    const depth = Math.min(ww * .64, kh * .14);
+    const length = g.black ? .68 : 1;
+    const angle = press * .075;
+    const reach = length * Math.cos(angle);
+    const scale = 1 / (1 - Math.min(.012, .14 * kh / W) * reach);
+    const x = keyCenter(g, ww), w = g.w * ww;
+    const front = W / 2 + (x - W / 2) * scale;
+    const base = length * (kh - depth);
+    // About eight key thicknesses from the pivot to the end of a natural.
+    // The foot of a sharp disappears into the keybed as its top descends.
+    const lip = reach * (kh - depth) + length * depth * 8 * Math.sin(angle)
+      - (g.black ? depth * .68 : 0);
+    return { x, w, front, width: w * scale, lip, bottom: g.black ? base : lip + depth };
+  }
+
+  // Travel is 0 at rest and 1 at the bottom of the stroke.
+  const travel = new Float32Array(128), strokes = [];
+  function startStroke({ note, start, vel }) {
+    // Repeated notes in a score can have no gap between them. Allow a
+    // short lift unless another input is still holding the same pitch.
+    const from = travel[note];
+    let lift = from > .5 ? 28 : 0;
+    for (const b of held.values()) if (b.note === note) lift = 0;
+    strokes[note] = { start, from, lift, attack: 58 - 32 * vel };
+  }
+
+  const smooth = t => t * t * (3 - 2 * t);
+  function keyTravel(n, now) {
+    if (!strokes[n]) return 0;
+    if (reducedMotion.matches) return downBar[n] ? 1 : 0;
+    const { start, from, lift, attack } = strokes[n];
+    const age = Math.max(0, now - start);
+    if (age < lift) return from * (1 - .6 * smooth(age / lift));
+    if (age < lift + attack) {
+      const initial = lift ? .4 * from : from;
+      return initial + (1 - initial) * smooth((age - lift) / attack);
+    }
+    if (downBar[n]) return 1;
+    // Even a tap between frames completes its stroke before the key returns.
+    const release = Math.max(start + lift + attack, releasedAt[n]);
+    return 1 - smooth(Math.min(1, Math.max(0, now - release) / 105));
+  }
+
+  function noteAt(px, py) {
+    const kh = H * S.keys, top = H - kh;
+    if (kh <= 1 || py < top || py >= H || px < 0 || px >= W) return null;
+    const y = py - top, ww = W / whiteCount;
+    // Black keys sit above the whites. Follow each projected edge to the
+    // lip, then straight down its face. Include the narrow gaps for slides.
+    let white = null;
+    for (let n = LOW; n <= HIGH; n++) {
+      const g = keyGeo[n];
+      if (g.x < 0 || g.x >= whiteCount) continue;
+      const k = projectKey(g, ww, kh, travel[n]);
+      const t = Math.min(1, y / k.lip);
+      const x = k.x + (k.front - k.x) * t, w = k.w + (k.width - k.w) * t;
+      if (g.black) {
+        if (y < k.bottom && px >= x - w / 2 && px < x + w / 2) return n;
+      } else if (px >= x - w / 2) white = n;
+    }
+    return white;
+  }
+
   // ---------- Canvas ----------
   const canvas = document.getElementById('c');
   let ctx = canvas.getContext('2d'); // drawGeometry is pointed at its own layer in 8-bit mode
@@ -1278,6 +1348,7 @@
     // jh, ja, js: a little of this note's own in its dissolve height, smoke amount, and spread
     const bar = { note: n, vel, start: performance.now(), end: null, mic,
       jh: Math.random() * 2 - 1, ja: Math.random() * 2 - 1, js: Math.random() * 2 - 1 };
+    startStroke(bar);
     held.set(n + source * 128, bar); bars.push(bar);
     flash[n] = 1; lastVel[n] = vel; keyMic[n] = mic;
     feed(bar);
@@ -1308,7 +1379,7 @@
 
   function burst(n, vel, count) {
     const g = keyGeo[n], ww = W / whiteCount;
-    const cx = (g.x + g.w / 2) * ww, y = H * (1 - S.keys);
+    const cx = keyCenter(g, ww), y = H * (1 - S.keys);
     for (let i = 0; i < count; i++) {
       spawn(
         cx + (Math.random() - 0.5) * g.w * ww * S.width,
@@ -1764,22 +1835,6 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopDemo(); });
 
   // ---------- Pointer play ----------
-  function noteAt(px, py) {
-    const kh = H * S.keys, top = H - kh;
-    if (py < top || py >= H) return null;
-    const u = px / (W / whiteCount);
-    if (py < top + kh * 0.63) {
-      for (let n = LOW; n <= HIGH; n++) {
-        const g = keyGeo[n];
-        if (g.black && u >= g.x && u < g.x + g.w) return n;
-      }
-    }
-    for (let n = LOW; n <= HIGH; n++) {
-      const g = keyGeo[n];
-      if (!g.black && u >= g.x && u < g.x + 1) return n;
-    }
-    return null;
-  }
   canvas.addEventListener('pointerdown', e => {
     const n = noteAt(e.clientX, e.clientY);
     if (n == null || e.button !== 0) return;
@@ -2708,7 +2763,7 @@
       const nodes = w.graph.nodes, P = nodes[w.node], [rot, s] = tf[w.layer];
       const cos = Math.cos(rot) * s, sin = Math.sin(rot) * s;
       const tx = cx + P[0] * cos - P[1] * sin, ty = cy + P[0] * sin + P[1] * cos; // where it lands, turning with the figure
-      const g = keyGeo[b.note], kx = (g.x + g.w / 2) * ww;
+      const g = keyGeo[b.note], kx = keyCenter(g, ww);
       // p is how far the head has got, q the tail, which leaves the key when the note is released
       const step = dt * rate / Math.max(60, Math.hypot(tx - kx, ty - keyTop));
       w.p = Math.min(1, w.p + step);
@@ -3287,21 +3342,25 @@
     for (let i = 0; i <= 12; i++) g.addColorStop(i / 12, `hsl(${S.hue + S.spread * i / 12}, 100%, ${l}%)`);
     return g;
   });
-  function drawLeds(keyTop, ww) {
-    const b = S.sbright, h = 2 + 16 * S.sheight, top = keyTop - h;
-    const key = `${S.hue}:${S.spread}`;
+  function stripReflection() {
+    const hue = S.stype === 2 ? 6 : S.hue, spread = S.stype === 2 ? 44 : S.spread;
+    const key = `${hue}:${spread}`;
     if (ledFor !== key) { // the band's colours fading upward, drawn once and stretched
       ledFor = key;
       lbx.globalCompositeOperation = 'source-over';
       lbx.clearRect(0, 0, 256, 32);
       const g = lbx.createLinearGradient(0, 0, 256, 0);
-      for (let i = 0; i <= 12; i++) g.addColorStop(i / 12, `hsl(${S.hue + S.spread * i / 12}, 100%, 60%)`);
+      for (let i = 0; i <= 12; i++) g.addColorStop(i / 12, `hsl(${hue + spread * i / 12}, 100%, 60%)`);
       lbx.fillStyle = g; lbx.fillRect(0, 0, 256, 32);
       const v = lbx.createLinearGradient(0, 0, 0, 32);
       v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,1)');
       lbx.globalCompositeOperation = 'destination-in';
       lbx.fillStyle = v; lbx.fillRect(0, 0, 256, 32);
     }
+    return ledBloom;
+  }
+  function drawLeds(keyTop, ww) {
+    const b = S.sbright, h = 2 + 16 * S.sheight, top = keyTop - h;
     ctx.fillStyle = ledBand(Math.round(16 + 50 * b));
     ctx.fillRect(0, top, W, h);
     ctx.globalCompositeOperation = 'lighter';
@@ -3311,10 +3370,10 @@
     ctx.fillRect(0, top + h * 0.3, W, h * 0.4);
     const bloom = (10 + 50 * S.glow) * (0.5 + h / 18);
     ctx.globalAlpha = Math.min(1, (0.1 + 0.6 * b) * (0.4 + S.glow));
-    ctx.drawImage(ledBloom, 0, top - bloom, W, bloom);
+    ctx.drawImage(stripReflection(), 0, top - bloom, W, bloom);
     gatherActive();
     for (let k = 0; k < active.length; k += 2) {
-      const n = active[k], a = active[k + 1], g = keyGeo[n], hue = Math.round(hueOf(n)), cx = (g.x + g.w / 2) * ww;
+      const n = active[k], a = active[k + 1], g = keyGeo[n], hue = Math.round(hueOf(n)), cx = keyCenter(g, ww);
       ctx.globalAlpha = Math.min(1, a);
       ctx.fillStyle = `hsl(${hue}, 100%, 72%)`;
       ctx.fillRect(g.x * ww, top, g.w * ww, h);
@@ -3676,7 +3735,7 @@
       const fade = on ? 1 : n === sample ? Math.min(1, (peekUntil - now) / 250)
         : Math.max(0, 1 - (now - releasedAt[n]) / 420) ** 2;
       if (!fade) continue;
-      const key = keyGeo[n], x = (key.x + key.w / 2) * ww;
+      const key = keyGeo[n], x = keyCenter(key, ww);
       const velocity = on?.vel ?? lastVel[n], hue = Math.round(hueOf(n, velocity));
       const width = Math.max(13, ww) * (.56 + 5.4 * S.rwidth ** 1.5);
       const height = top * (.19 + .15 * feel(velocity));
@@ -3727,6 +3786,215 @@
     ctx.restore();
   }
 
+  // ---------- Piano ----------
+  // Paint in local coordinates from 0 to 1 on each plane. The same material
+  // then follows the key through its stroke, including the curved front lip.
+  function keyGradient(stops, across = false) {
+    const g = ctx.createLinearGradient(0, 0, across ? 1 : 0, across ? 0 : 1);
+    for (const [at, color] of stops) g.addColorStop(at, color);
+    return g;
+  }
+  const ivory = keyGradient([[0,'#444457'], [.045,'#9c9cab'], [.16,'#d0cfd9'], [.43,'#e3e3ea'],
+    [.72,'#faf9f6'], [.91,'#f7f6f0'], [.968,'#eae9e6'], [.988,'#ffffff'], [1,'#c4c0bd']]);
+  const ivorySides = keyGradient([[0,'#302c4280'], [.036,'#827b831c'], [.06,'#ffffff88'],
+    [.24,'#ffffff00'], [.83,'#ffffff00'], [.96,'#a19b9525'], [1,'#3934448c']], true);
+  const ivoryFace = keyGradient([[0,'#c5c1bf'], [.13,'#dbd9d3'], [.19,'#8f8b8b'], [.28,'#a9a5a4'],
+    [.49,'#c9c6c0'], [.82,'#c5c2bd'], [.95,'#9f9c9a'], [1,'#5c5a61']]);
+  const recess = keyGradient([[0,'#0e091a96'], [.095,'#0e091a38'], [.3,'#0e091a00'],
+    [.68,'#0e091a00'], [.93,'#0e091a50'], [1,'#0e091a9c']], true);
+  const ebony = keyGradient([[0,'#06050a'], [.17,'#17171e'], [.49,'#202128'], [.79,'#101015'],
+    [.91,'#17171d'], [.95,'#30303a'], [.971,'#50505a'], [.994,'#92909a'], [1,'#1c1b23']]);
+  const ebonySides = keyGradient([[0,'#0b0b1266'], [.055,'#c5c8d86c'], [.11,'#999cb023'], [.35,'#eeeeff00'],
+    [.76,'#ffffff00'], [.92,'#a2a2b524'], [.97,'#eeeeff38'], [1,'#0b0b12b8']], true);
+  const ebonyFace = keyGradient([[0,'#32333e'], [.21,'#141319'], [.43,'#060609'], [.86,'#101015'], [1,'#020205']]);
+  const ebonyBody = keyGradient([[0,'#07070d'], [.065,'#34343f'], [.125,'#15151b'], [.46,'#09090d'],
+    [.84,'#08080e'], [.935,'#1d1c25'], [1,'#020205']], true);
+  // A reflection across the whole instrument breaks up the individual
+  // highlights on the polished edges.
+  const reflection = keyGradient([[0,'#e0e7ff00'], [.21,'#c8d4ff05'], [.36,'#e6edff1c'],
+    [.39,'#ffffff0b'], [.47,'#ffffff00'], [.69,'#d9e0ff07'], [.76,'#dadfff13'], [.83,'#ffffff00'], [1,'#ffffff00']]);
+
+  function keyLight(n, now) {
+    if (S.stype === 2) {
+      const f = 1.5 * Math.sin(now * .008 + n * 1.7) + Math.sin(now * .013 + n);
+      return keyGradient([[0, `hsl(4,100%,${46+f}%)`], [.45, colorOf(n,60+f)], [1, `hsl(50,100%,${88+f}%)`]]);
+    }
+    return keyGradient([[0, colorOf(n, 94)], [.045, colorOf(n, 74)], [.22, colorOf(n, 57)],
+      [.65, colorOf(n, 66)], [.94, colorOf(n, 80)], [.99, colorOf(n, 95)], [1, colorOf(n, 65)]]);
+  }
+
+  function paintKey(c, n, k, light, now) {
+    const black = keyGeo[n].black;
+    const w = k.width - (black ? 0 : Math.min(k.w * .043, .92));
+    const face = k.bottom - k.lip;
+    const cap = black ? w * .85 : w;
+    const dx = k.front - k.x;
+
+    // The contact shadow and the broader cast shadow contract as a sharp sinks.
+    if (black) {
+      c.save();
+      c.beginPath();
+      c.moveTo(k.x - w / 2, 0);
+      c.lineTo(k.x + w / 2, 0);
+      c.lineTo(k.front + w / 2, k.lip);
+      c.lineTo(k.front + w / 2, k.bottom - face * .15);
+      c.quadraticCurveTo(k.front + w / 2, k.bottom, k.front + cap / 2, k.bottom);
+      c.lineTo(k.front - cap / 2, k.bottom);
+      c.quadraticCurveTo(k.front - w / 2, k.bottom, k.front - w / 2, k.bottom - face * .15);
+      c.lineTo(k.front - w / 2, k.lip);
+      c.closePath();
+      c.transform(w, 0, dx, k.lip, k.x - w / 2, 0);
+      c.fillStyle = ebonyBody;
+      c.shadowColor = '#0e091883';
+      c.shadowBlur = face * DPR * .85;
+      c.shadowOffsetX = face * DPR * .17;
+      c.shadowOffsetY = face * DPR * .3;
+      c.fill();
+      c.shadowColor = '#100c16ad';
+      c.shadowBlur = face * DPR * .23;
+      c.shadowOffsetX = 0;
+      c.shadowOffsetY = face * DPR * .11;
+      c.fill();
+      c.restore();
+    }
+
+    // The front is vertical. Round the bottom corners and leave the roll
+    // under the overhanging ivory in shade.
+    c.save();
+    const faceWidth = black ? w * .9 : w * .965;
+    c.translate(k.front - faceWidth / 2, k.lip - face * .095);
+    c.scale(faceWidth, face * 1.095);
+    c.beginPath();
+    c.roundRect(0, 0, 1, 1, [0, 0, .105, .105]);
+    c.fillStyle = black ? ebonyFace : ivoryFace;
+    c.fill();
+    if (light) {
+      c.globalAlpha = light * .52;
+      c.fillStyle = colorOf(n, black ? 42 : 58);
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = black ? ebonyBody : ivorySides;
+    c.globalAlpha = black ? .45 : 1;
+    c.fill();
+    c.restore();
+
+    // Shear the playing surface toward its projected front edge.
+    c.save();
+    c.transform(cap, 0, dx, k.lip, k.x - cap / 2, 0);
+    const r = black ? .19 : .12, ry = Math.min(.12, r * cap / k.lip);
+    c.beginPath();
+    const corner = { x: r, y: ry };
+    c.roundRect(0, 0, 1, 1, [0, 0, corner, corner]);
+    c.fillStyle = black ? ebony : ivory;
+    c.fill();
+    if (light) {
+      c.globalAlpha = light;
+      c.shadowColor = colorOf(n, 60);
+      c.shadowBlur = (modeAt(n) === 0 ? 45 : w * .78) * S.glow * DPR;
+      c.fillStyle = keyLight(n, now);
+      c.fill();
+      c.shadowBlur = 0;
+      c.fillStyle = recess;
+      c.globalAlpha = travel[n] * (black ? .48 : 1);
+      c.fill();
+      c.globalAlpha = 1;
+    }
+    c.fillStyle = black ? ebonySides : ivorySides;
+    c.fill();
+    c.translate(0, .14 * Math.cos(k.x / W * 6) - (light ? travel[n] * .16 : 0));
+    c.transform(1, -.015, 0, 1, 0, 0);
+    c.fillStyle = reflection;
+    c.fill();
+    c.restore();
+
+    // Printed labels follow the cap, including while it is in motion.
+    const letter = typing && !smallScreen.matches && letters[n - (octave + 1) * 12];
+    const label = n % 12 === 0 && k.w >= 12 && k.lip > 40;
+    if (!label && !letter) return;
+    const size = Math.min(12, (W / whiteCount) * .51, k.lip * .142);
+    const mark = (text, at, color, weight) => {
+      c.font = weight + ' ' + size + 'px system-ui';
+      c.fillStyle = color;
+      const margin = size * .82;
+      const x = Math.max(margin, Math.min(W - margin, k.x + dx * at));
+      c.fillText(text, x, k.lip * at);
+    };
+    if (label) mark('C' + (n / 12 - 1), .89, '#555360', 500);
+    if (letter && size >= 6) mark(letter, black ? .73 : label ? .748 : .81, black ? '#fff' : '#281f3e', 650);
+  }
+
+  // Cache each resting key, including its shadow and label, at its own
+  // perspective. During play only lit or moving keys need fresh shading.
+  const keySheet = document.createElement('canvas');
+  const naturals = [], sharps = [];
+  let sheetLayout = '';
+  function buildKeySheet(ww, kh) {
+    const c = keySheet.getContext('2d');
+    naturals.length = sharps.length = 0;
+    const visible = [];
+    for (let n = LOW; n <= HIGH; n++) {
+      if (keyGeo[n].x >= 0 && keyGeo[n].x < whiteCount) visible.push(n);
+    }
+    // Keep the stamps on device pixels with room on either side for the
+    // projected angle and the soft edge of the shadow.
+    const width = Math.ceil(ww * 2.5 * DPR), height = Math.ceil(kh * DPR);
+    const cols = Math.ceil(visible.length / 4);
+    keySheet.width = cols * width;
+    keySheet.height = 4 * height;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let i = 0; i < visible.length; i++) {
+      const n = visible[i], k = projectKey(keyGeo[n], ww, kh, 0);
+      const x = i % cols * width, y = Math.floor(i / cols) * height;
+      const left = Math.round(k.x * DPR - width / 2);
+      c.save();
+      c.beginPath(); c.rect(x, y, width, height); c.clip();
+      c.setTransform(DPR, 0, 0, DPR, x - left, y);
+      paintKey(c, n, k, 0, 0);
+      c.restore();
+      const layer = keyGeo[n].black ? sharps : naturals;
+      layer.push({ n, x, y, width, height, left });
+    }
+  }
+
+  function drawKeyboard(ww, kh, top, now) {
+    const layout = [W, kh, whiteCount, DPR, typing, octave].join();
+    if (sheetLayout !== layout) {
+      buildKeySheet(ww, kh);
+      sheetLayout = layout;
+    }
+    ctx.save();
+    ctx.translate(0, top);
+    ctx.beginPath(); ctx.rect(0, 0, W, kh); ctx.clip();
+    ctx.fillStyle = '#1e1a21';
+    ctx.fillRect(0, 0, W, kh);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Lay down the unlit keys first so light spills on both neighbours.
+    for (const layer of [naturals, sharps]) {
+      for (const key of layer) {
+        const { n, x, y, width, height, left } = key;
+        const fade = modeAt(n) === 0 && flash[n] >= .02 ? flash[n] : 0;
+        key.light = downBar[n] ? 1 : Math.max(travel[n], fade);
+        if (!key.light) ctx.drawImage(keySheet, x, y, width, height, left / DPR, 0, width / DPR, height / DPR);
+      }
+      for (const { n, light } of layer) {
+        if (light) paintKey(ctx, n, projectKey(keyGeo[n], ww, kh, travel[n]), light, now);
+      }
+    }
+    // Reflect a little of the strip into the polished back of the keys.
+    if (S.glow > 0) {
+      const h = Math.min(kh * .25, ww * 1.2);
+      ctx.globalAlpha = .33 * S.glow * (S.stype ? S.sbright : 1);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.translate(0, h);
+      ctx.scale(1, -1);
+      ctx.drawImage(stripReflection(), 0, 0, W, h);
+    }
+    ctx.restore();
+  }
+
   // ---------- Render ----------
   const cores = []; // Classic cores waiting to be drawn this frame, seven values each
   let last = performance.now();
@@ -3764,6 +4032,7 @@
     if (micOn) listen(now);
     downBar.length = 0;
     for (const b of held.values()) downBar[b.note] = b;
+    for (let n = LOW; n <= HIGH; n++) travel[n] = keyTravel(n, now);
 
     drawClouds(now, keyTop);
     // In 8-bit mode with Geometry Sharp, the figure goes on its own layer, laid over the pixels at the end
@@ -3805,7 +4074,7 @@
       const yTop = dOn ? Math.max(head, dGone) : head;
       hasBars = true;
       const kw = g.w * ww, w = Math.max(2, kw * S.width * girth(b.vel));
-      const x = g.x * ww + (kw - w) / 2;
+      const x = keyCenter(g, ww) - w / 2;
       const h = Math.max(yBot - yTop, 3);
       const r = Math.min(w / 2, h / 2) * S.round;
       const ve = feel(b.vel), light = 48 + ve * 22;
@@ -3915,7 +4184,7 @@
       const on = downBar[n];
       if (!on && flash[n] < 0.01) continue;
       if (!S.radiant && modeAt(n) > 0) { // The default impact flash
-        const g = keyGeo[n], cx = (g.x + g.w / 2) * ww;
+        const g = keyGeo[n], cx = keyCenter(g, ww);
         const power = (on ? 0.55 : 0) + flash[n] * 0.6;
         const rad = ww * (2.2 + flash[n] * 2.5) * (0.4 + S.glow);
         // One gradient per hue, one unit across; the transform places and sizes it
@@ -3957,73 +4226,7 @@
 
     // Keyboard
     if (kh > 1) {
-      // Keys at rest share one gradient and one fill per colour; held keys are drawn singly
-      const bh = kh * 0.63;
-      const whiteKey = (x) => ctx.roundRect(x + 0.5, keyTop, ww - 1, kh, [0, 0, ww * 0.12, ww * 0.12]);
-      const blackKey = (x, w) => ctx.roundRect(x, keyTop, w, bh, [0, 0, w * 0.15, w * 0.15]);
-      const heldFill = (n, bottom, l0, l1) => {
-        const kg = ctx.createLinearGradient(0, keyTop, 0, bottom);
-        if (S.stype === 2) { // a flame, barely flickering: red at the top of the key to white-hot at its end
-          const f = 1.5 * Math.sin(now * 0.008 + n * 1.7) + Math.sin(now * 0.013 + n);
-          kg.addColorStop(0, `hsl(4, 100%, ${l0 - 12 + f}%)`);
-          kg.addColorStop(0.45, colorOf(n, l0 + f));
-          kg.addColorStop(1, `hsl(50, 100%, ${Math.min(95, l1 + 8 + f)}%)`);
-        } else { kg.addColorStop(0, colorOf(n, l0)); kg.addColorStop(1, colorOf(n, l1)); }
-        ctx.fillStyle = kg;
-        ctx.fill();
-      };
-      // Played keys take their note's colour. With notes Off they also glow, and fade out on release.
-      const lightKeys = black => {
-        for (let n = LOW; n <= HIGH; n++) {
-          const off = modeAt(n) === 0, g = keyGeo[n], a = downBar[n] ? 1 : off ? flash[n] : 0;
-          if (g.black !== black || a < 0.02) continue;
-          ctx.globalAlpha = a;
-          if (off) { ctx.shadowColor = colorOf(n, 60); ctx.shadowBlur = 45 * S.glow * DPR; }
-          ctx.beginPath();
-          if (black) { blackKey(g.x * ww, g.w * ww); heldFill(n, keyTop + bh, 50, 68); }
-          else { whiteKey(g.x * ww); heldFill(n, H, 60, 82); }
-        }
-        ctx.globalAlpha = 1; ctx.shadowBlur = 0;
-      };
-      ctx.save(); ctx.beginPath(); ctx.rect(0, keyTop, W, kh); ctx.clip(); // the glow stays on the keys
-      ctx.beginPath();
-      for (let n = LOW; n <= HIGH; n++) if (!keyGeo[n].black && !downBar[n]) whiteKey(keyGeo[n].x * ww);
-      ctx.fillStyle = gradient(`white:${keyTop}:${H}`, () => {
-        const kg = ctx.createLinearGradient(0, keyTop, 0, H);
-        kg.addColorStop(0, '#a8acc6'); kg.addColorStop(.14, '#d1d4e5');
-        kg.addColorStop(.75, '#f6f6fc'); kg.addColorStop(.95, '#eeeff6'); kg.addColorStop(1, '#c5c6d5');
-        return kg;
-      });
-      ctx.fill();
-      lightKeys(false);
-      ctx.beginPath();
-      for (let n = LOW; n <= HIGH; n++) if (keyGeo[n].black && !downBar[n]) blackKey(keyGeo[n].x * ww, keyGeo[n].w * ww);
-      ctx.fillStyle = gradient(`black:${keyTop}:${bh}`, () => {
-        const kg = ctx.createLinearGradient(0, keyTop, 0, keyTop + bh);
-        kg.addColorStop(0, '#090a12'); kg.addColorStop(.82, '#1d1e2b');
-        kg.addColorStop(.9, '#343545'); kg.addColorStop(.93, '#11111b'); kg.addColorStop(1, '#090a11');
-        return kg;
-      });
-      ctx.shadowBlur = 4 * DPR; ctx.shadowOffsetY = 3 * DPR; ctx.shadowColor = '#07071799';
-      ctx.fill();
-      ctx.shadowBlur = ctx.shadowOffsetY = 0;
-      lightKeys(true);
-      if (ww >= 12 && kh > 48) {
-        ctx.font = `500 ${Math.min(12, ww * .55)}px system-ui`;
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#595972';
-        for (let n = 24; n <= HIGH; n += 12) ctx.fillText('C' + (n / 12 - 1), (keyGeo[n].x + .5) * ww, H - kh * .11);
-      }
-      if (typing && !smallScreen.matches && ww >= 11 && kh >= 44) {
-        ctx.font = `600 ${Math.min(12, ww * .55)}px system-ui`;
-        ctx.textAlign = 'center';
-        for (let i = 0; i < letters.length; i++) {
-          const g = keyGeo[(octave + 1) * 12 + i];
-          ctx.fillStyle = g.black ? '#f7f5ff' : '#30244d';
-          ctx.fillText(letters[i], (g.x + g.w / 2) * ww, keyTop + kh * (g.black ? .5 : .765));
-        }
-      }
-      ctx.restore();
+      drawKeyboard(ww, kh, keyTop, now);
       // Felt strip
       if (S.stype === 0) {
         ctx.fillStyle = gradient(`strip:${S.hue}:${S.spread}:${W}`, () => {
