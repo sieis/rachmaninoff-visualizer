@@ -584,6 +584,9 @@
       { key: 'xdither',   label: 'Dither',          min: 0,    max: 1,   step: 1,    def: 0, names: ['Off', 'On'], when: () => S.xmode === 1 },
       { key: 'xgeo',      label: 'Geometry',        min: 0,    max: 1,   step: 1,    def: 0, names: ['Sharp', 'Pixelated'], when: () => S.xmode === 1 },
     ] },
+    { tab: 'Backdrop', title: 'Background', controls: [
+      { key: 'greenScreen', label: 'Green screen', keywords: 'chroma key', def: 0, names: ['Off', 'On'], local: true },
+    ] },
     { tab: 'Backdrop', title: 'Geometry', controls: [
       // Shape IDs are permanent in links and saved looks. Leave retired IDs unused.
       { key: 'gshape', label: 'Shape', def: 13, names: {
@@ -1252,12 +1255,13 @@
         d[i] = Math.round(d[i] * k + t) * u;
         d[i + 1] = Math.round(d[i + 1] * k + t) * u;
         d[i + 2] = Math.round(d[i + 2] * k + t) * u;
-        d[i + 3] = 255;
+        if (!S.greenScreen) d[i + 3] = 255;
       }
     }
     px8.putImageData(img, 0, 0);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (S.greenScreen) ctx.globalCompositeOperation = 'copy';
     big(ctx, pix);
     if (sharpGeo) {
       // Bars cover the figure, as they do when it is drawn in place, block for block
@@ -4009,25 +4013,31 @@
     // Dissolve: each bar fades out over dZone above its own line, near Dissolve height
     const dOn = S.dissolve === 1 && uses(1), dZone = Math.max(30, keyTop * 0.12);
 
-    // Background
-    ctx.fillStyle = gradient(`bg:${keyTop}:${S.hue + S.spread / 2}`, () => {
-      const g = ctx.createLinearGradient(0, 0, 0, keyTop);
-      g.addColorStop(0, '#04050a');
-      g.addColorStop(1, `hsl(${S.hue + S.spread / 2}, 35%, 7%)`);
-      return g;
-    });
-    ctx.fillRect(0, 0, W, H);
+    // Keep additive effects on transparent pixels until the green screen goes behind them.
+    if (S.greenScreen) {
+      ctx.clearRect(0, 0, W, H);
+    } else {
+      ctx.fillStyle = gradient(`bg:${keyTop}:${S.hue + S.spread / 2}`, () => {
+        const g = ctx.createLinearGradient(0, 0, 0, keyTop);
+        g.addColorStop(0, '#04050a');
+        g.addColorStop(1, `hsl(${S.hue + S.spread / 2}, 35%, 7%)`);
+        return g;
+      });
+      ctx.fillRect(0, 0, W, H);
+    }
     if (S.sky) drawSky(keyTop);
     if (S.nebula) drawNebula(keyTop);
     if (S.aurora) drawAurora(keyTop, now);
     if (S.meteors) drawMeteors(keyTop, now);
     if (S.storm) drawStorm(keyTop, now);
     else bolt = null;
-    drawImage(keyTop);
+    if (!S.greenScreen) {
+      drawImage(keyTop);
 
-    // Octave guide lines
-    ctx.fillStyle = 'rgba(210,218,255,0.022)';
-    for (let n = LOW; n <= HIGH; n++) if (n % 12 === 0) ctx.fillRect(keyGeo[n].x * ww, 0, 1, keyTop);
+      // Octave guide lines
+      ctx.fillStyle = 'rgba(210,218,255,0.022)';
+      for (let n = LOW; n <= HIGH; n++) if (n % 12 === 0) ctx.fillRect(keyGeo[n].x * ww, 0, 1, keyTop);
+    }
 
     if (micOn) listen(now);
     downBar.length = 0;
@@ -4259,6 +4269,14 @@
     }
 
     if (S.xmode === 1) pixelate(sharpGeo);
+    if (S.greenScreen) {
+      ctx.save();
+      ctx.resetTransform();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = '#00ff00';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    }
     notesTick(now);
     requestAnimationFrame(frame);
   }
